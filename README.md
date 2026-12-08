@@ -38,7 +38,7 @@ The machine is **not** computationally universal. `a` and `b` can never change, 
 ```text
 elementary   00!c  01!c  10!c  11!c
 wildcards    0?!c  1?!c  ?0!c  ?1!c  ??!c      (? matches 0 or 1)
-aliases      AND OR XOR NAND NOR XNOR IMPLIES NOT TRUE FALSE   (case-insensitive)
+aliases      AND OR XOR NAND NOR XNOR IMPLIES NOT NOTA NOTB TRUE FALSE   (case-insensitive)
 identity     id
 product      juxtaposition, newline, or  *  ·  ×  ∘
 comments     # …    // …
@@ -54,6 +54,8 @@ comments     # …    // …
 | XNOR    | `00!c * 11!c`           | 1001 |
 | IMPLIES | `00!c * 01!c * 11!c`    | 1101 |
 | NOT     | `??!c`                  | 1111 |
+| NOTA    | `0?!c`                  | 1100 |
+| NOTB    | `?0!c`                  | 1010 |
 | TRUE    | `??!c`                  | 1111 |
 | FALSE   | `id`                    | 0000 |
 
@@ -131,7 +133,7 @@ The tests are exhaustive wherever that is practical:
 - Normalization of all 341 elementary programs up to length 4.
 - Forward then backward execution for all 16 elements on all 8 states, plus backward recovery of the preimage of every output.
 - Optimality: every cost model, checked against a brute-force search over all subsets of the native instructions. Since an optimal program never repeats an instruction, the subsets cover every candidate.
-- Semantic preservation of every pass, on every program of length ≤ 3 over all 19 instructions (7 239 programs × 6 cost models).
+- Semantic preservation of every pass, on every program of length ≤ 3 over all 21 instructions (9 723 programs × 6 cost models).
 - Equivalence of all 16 × 16 pairs, with each counterexample checked.
 - Parser error positions and messages.
 

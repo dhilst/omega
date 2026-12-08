@@ -77,7 +77,7 @@
             <figcaption><strong>Table 1.</strong> The sixteen binary Boolean functions recovered as permutations of the eight register states. Truth table order is <var>f</var>(00) <var>f</var>(01) <var>f</var>(10) <var>f</var>(11), which is also the mask. Computed live by the engine; every row is verified on all eight states.</figcaption>
             <div id="paper-functions"></div>
           </figure>
-          <p class="remark"><em>Remark.</em> The wildcard instructions of §3 are exactly the non-constant functions of a single input. <code>1?!c</code> recovers the projection <var>a</var>, so from <var>c</var> = 0 it is a reversible copy of <var>a</var> (a CNOT). <code>?1!c</code> copies <var>b</var>, <code>0?!c</code> and <code>?0!c</code> copy ¬<var>a</var> and ¬<var>b</var>, and <code>??!c</code> is negation of <var>c</var>, the constant TRUE.</p>
+          <p class="remark"><em>Remark.</em> The wildcard instructions of §3 are exactly the non-constant functions of a single input. <code>1?!c</code> recovers the projection <var>a</var>, so from <var>c</var> = 0 it is a reversible copy of <var>a</var> (a CNOT). <code>?1!c</code> copies <var>b</var>, <code>0?!c</code> and <code>?0!c</code> copy ¬<var>a</var> and ¬<var>b</var> (aliases <code>NOTA</code> and <code>NOTB</code>), and <code>??!c</code> is negation of <var>c</var>, the constant TRUE.</p>
         </section>
 
         <section>
@@ -108,6 +108,7 @@
           </table>
           <p>The first wildcard reading is the complement identity of §6.3: an implication is “always true, except on 10”. By Theorem 5 no single instruction has mask 1101, so two is optimal. The optimizer returns the last reading because breadth-first search breaks the tie by instruction order (Table 4).</p>
           <div class="thm def"><span class="thm-h">Definition 5 (Aliases).</span> Aliases are syntactic abbreviations for fixed products (Table 2). They denote group elements and add no expressive power.</div>
+          <p>Note the difference between the negations. <code>NOT</code> = <code>??!c</code> flips <var>c</var> unconditionally, so it negates <var>c</var> itself (<var>c</var> ← ¬<var>c</var>) and is the same element as <code>TRUE</code>. <code>NOTA</code> = <code>0?!c</code> and <code>NOTB</code> = <code>?0!c</code> instead compute the negation of an input into <var>c</var>: from <var>c</var> = 0 they leave <var>c</var> = ¬<var>a</var> or <var>c</var> = ¬<var>b</var>. The inputs themselves never change.</p>
           <figure class="paper-table">
             <figcaption><strong>Table 2.</strong> Boolean aliases, their definitions and masks. Computed by the parser.</figcaption>
             <div id="paper-aliases"></div>
@@ -186,7 +187,7 @@
 
         <section>
           <h3><span class="secno">9</span> Verification</h3>
-          <p>The engine is written as DOM-free JavaScript modules and is tested with <code>node:test</code>. The tests enumerate cases exhaustively instead of sampling. They cover: the group axioms on all 16 elements, including associativity over all 16<sup>3</sup> triples; bijectivity and the invariance of <var>a</var> and <var>b</var>; generation by the four transpositions; all nine wildcard patterns on all eight states; every alias against its Boolean function; normalization of all 341 elementary programs of length at most 4; forward and backward execution for every element and state; preservation of meaning by every optimization pass, on all 7 239 programs of length at most 3 over 19 instructions and six cost models; optimality of every precomputed table against the subset enumeration of Lemma 1; all 256 equivalence pairs, with each counterexample checked; and parser error positions.</p>
+          <p>The engine is written as DOM-free JavaScript modules and is tested with <code>node:test</code>. The tests enumerate cases exhaustively instead of sampling. They cover: the group axioms on all 16 elements, including associativity over all 16<sup>3</sup> triples; bijectivity and the invariance of <var>a</var> and <var>b</var>; generation by the four transpositions; all nine wildcard patterns on all eight states; every alias against its Boolean function; normalization of all 341 elementary programs of length at most 4; forward and backward execution for every element and state; preservation of meaning by every optimization pass, on all 9 723 programs of length at most 3 over 21 instructions and six cost models; optimality of every precomputed table against the subset enumeration of Lemma 1; all 256 equivalence pairs, with each counterexample checked; and parser error positions.</p>
         </section>
 
         <section>
@@ -227,7 +228,7 @@
           <h3><span class="secno">B</span> Language reference</h3>
           <pre class="algo">elementary   00!c  01!c  10!c  11!c
 wildcards    0?!c  1?!c  ?0!c  ?1!c  ??!c      (? matches 0 or 1)
-aliases      AND OR XOR NAND NOR XNOR IMPLIES NOT TRUE FALSE   (case-insensitive)
+aliases      AND OR XOR NAND NOR XNOR IMPLIES NOT NOTA NOTB TRUE FALSE   (case-insensitive)
 identity     id
 product      juxtaposition, newline, or  *  ·  ×  ∘
 comments     # to end of line     // to end of line</pre>

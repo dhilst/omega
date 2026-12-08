@@ -3,7 +3,7 @@
 //   program     ::= ε | term ( '*'? term )*
 //   term        ::= instruction | alias | 'id'
 //   instruction ::= [01?] [01?] '!' 'c'
-//   alias       ::= AND | OR | XOR | NAND | NOR | XNOR | IMPLIES | NOT | TRUE | FALSE
+//   alias       ::= AND | OR | XOR | NAND | NOR | XNOR | IMPLIES | NOT | NOTA | NOTB | TRUE | FALSE
 //
 // Juxtaposition (whitespace or newline) and the signs  *  ·  ×  ∘  all denote
 // the group product. Comments start with '#' or '//' and run to end of line.
@@ -58,6 +58,8 @@ export const ALIAS_DEFINITIONS = Object.freeze({
   XNOR: ['00!c', '11!c'],
   IMPLIES: ['00!c', '01!c', '11!c'],
   NOT: ['??!c'],
+  NOTA: ['0?!c'],
+  NOTB: ['?0!c'],
   TRUE: ['??!c'],
   FALSE: [],
 });

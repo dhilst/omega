@@ -49,6 +49,8 @@ test('Boolean aliases compute their Boolean functions into c (from c = 0)', () =
     NOR: (a, b) => 1 - (a | b),
     XNOR: (a, b) => 1 - (a ^ b),
     IMPLIES: (a, b) => (1 - a) | b,
+    NOTA: (a) => 1 - a,
+    NOTB: (a, b) => 1 - b,
     TRUE: () => 1,
     FALSE: () => 0,
   };
@@ -67,7 +69,7 @@ test('Boolean aliases compute their Boolean functions into c (from c = 0)', () =
 test('aliases match their written definitions', () => {
   const defs = {
     AND: '11!c', OR: '01!c * 10!c * 11!c', XOR: '01!c * 10!c', NAND: '00!c * 01!c * 10!c',
-    NOR: '00!c', XNOR: '00!c * 11!c', IMPLIES: '00!c * 01!c * 11!c', NOT: '??!c', TRUE: '??!c', FALSE: 'id',
+    NOR: '00!c', XNOR: '00!c * 11!c', IMPLIES: '00!c * 01!c * 11!c', NOT: '??!c', NOTA: '0?!c', NOTB: '?0!c', TRUE: '??!c', FALSE: 'id',
   };
   for (const [name, def] of Object.entries(defs)) {
     assert.equal(ALIAS_MASKS[name], normalizeMask(parse(def)), name);
