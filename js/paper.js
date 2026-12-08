@@ -30,9 +30,24 @@ export function greedyCounterexample() {
   return { weights, model, report };
 }
 
+/**
+ * Fill one figure. Each figure is isolated: if one fails, the others still
+ * render and the failed one says so instead of staying silently empty.
+ */
+function fill(root, id, build) {
+  const host = root.querySelector(`#${id}`);
+  if (!host) return;
+  try {
+    host.replaceChildren(...build());
+  } catch (e) {
+    host.replaceChildren(h('p', { class: 'status error', text: `This table failed to render: ${e.message}. Try a hard refresh (Ctrl+Shift+R).` }));
+    console.error(e);
+  }
+}
+
 export function renderPaper(root) {
   // Table 1: the sixteen binary functions.
-  root.querySelector('#paper-functions').replaceChildren(table(
+  fill(root, 'paper-functions', () => [table(
     ['f', 'formula', 'truth table = mask', 'permutation (cycles)', 'canonical program', 'shortest with wildcards', 'verified'],
     BINARY_FUNCTIONS.map((f) => {
       const ok = STATES.every((s) => {
@@ -50,17 +65,17 @@ export function renderPaper(root) {
       ]);
     }),
     'functions',
-  ));
+  )]);
 
   // Table 2: aliases.
-  root.querySelector('#paper-aliases').replaceChildren(table(
+  fill(root, 'paper-aliases', () => [table(
     ['alias', 'definition', 'mask'],
     Object.entries(ALIAS_DEFINITIONS).map(([n, d]) => h('tr', {}, [
       h('td', { class: 'mono', text: n }),
       h('td', { class: 'mono', text: prog(d) }),
       h('td', { class: 'mono', text: maskToString(ALIAS_MASKS[n]) }),
     ])),
-  ));
+  )]);
 
   // Table 3: distance distributions.
   const dist = (key) => {
@@ -70,17 +85,17 @@ export function renderPaper(root) {
   };
   const dt = dist('transpositions'); const di = dist('instructions');
   const maxLen = Math.max(dt.length, di.length);
-  root.querySelector('#paper-distances').replaceChildren(table(
+  fill(root, 'paper-distances', () => [table(
     ['native instructions', ...Array.from({ length: maxLen }, (_, k) => `d = ${k}`), 'diameter'],
     [['elementary (4)', dt], ['elementary + wildcards (9)', di]].map(([label, d]) => h('tr', {}, [
       h('td', { text: label }),
       ...Array.from({ length: maxLen }, (_, k) => h('td', { text: String(d[k] ?? 0) })),
       h('td', { text: String(d.length - 1) }),
     ])),
-  ));
+  )]);
 
   // Table 4: optimal programs.
-  root.querySelector('#paper-optimal').replaceChildren(table(
+  fill(root, 'paper-optimal', () => [table(
     ['mask', 'popcount', 'elementary only', 'with wildcards'],
     PRECOMPUTED.instructions.map((e) => h('tr', {}, [
       h('td', { class: 'mono', text: maskToString(e.mask) }),
@@ -88,20 +103,20 @@ export function renderPaper(root) {
       h('td', { class: 'mono', text: prog(PRECOMPUTED.transpositions[e.mask].names) }),
       h('td', { class: 'mono', text: prog(e.names) }),
     ])),
-  ));
+  )]);
 
   // Proposition 5: a live counterexample to greedy optimality.
   const { report } = greedyCounterexample();
   const greedy = report.passes.rewriting;
   const cost = (names) => fmt(measure(names, costModel('weighted', greedyCounterexample().weights)).cost);
-  root.querySelector('#paper-greedy').replaceChildren(
+  fill(root, 'paper-greedy', () => [
     h('em', { text: 'Proof (by example, computed live). ' }),
     'Let the wildcards 0?!c and 1?!c cost 0.5, let ?0!c and ?1!c cost 3, and let every elementary instruction cost 1. Take P = ',
     h('code', { text: '01!c * 11!c' }), ' (mask 0101). Pass 2 merges P into ',
     h('code', { text: prog(report.passes.merging) }), ` (cost ${cost(report.passes.merging)}). Pass 3 then factors 0101 = 1100 ⊕ 1001, giving `,
     h('code', { text: prog(greedy) }), ` (cost ${cost(greedy)}). Dijkstra's algorithm returns `,
     h('code', { text: report.optimized.text }), ` (cost ${fmt(report.optimized.metrics.cost)}), which is the original program. The greedy result is strictly worse. ∎`,
-  );
+  ]);
 
   root.querySelector('#paper-print')?.addEventListener('click', () => window.print());
 }

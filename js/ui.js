@@ -685,6 +685,9 @@ function selectTab(name) {
 }
 
 function init() {
+  // The paper depends only on the engine: render it first so nothing else can blank it.
+  renderPaper(document.querySelector('#paper'));
+
   mainEditor = new CodeEditor($('#editor-main'), { onChange: onMainChange, label: 'Program source' });
   pEditor = new CodeEditor($('#editor-p'), { onChange: () => { renderEquivalence(); persist(); }, label: 'Program P' });
   qEditor = new CodeEditor($('#editor-q'), { onChange: () => { renderEquivalence(); persist(); }, label: 'Program Q' });
@@ -711,7 +714,6 @@ function init() {
   pEditor.value = extra.get('eqp') ?? session.p ?? 'OR';
   qEditor.value = extra.get('eqq') ?? session.q ?? '??!c * 00!c';
   mainEditor.value = fromHash.p ?? session.main ?? EXAMPLES[7][1];
-  renderPaper(document.querySelector('#paper'));
   renderWeights();
   onMainChange();
 
@@ -798,4 +800,21 @@ function init() {
   });
 }
 
-init();
+// Never fail silently: show any startup or runtime error on the page.
+function reportError(message) {
+  let bar = document.querySelector('#error-bar');
+  if (!bar) {
+    bar = h('div', { id: 'error-bar', class: 'error-bar', role: 'alert' });
+    document.body.prepend(bar);
+  }
+  bar.textContent = `Something went wrong: ${message}. If the site was just updated, a hard refresh (Ctrl+Shift+R) loads the matching files.`;
+}
+window.addEventListener('error', (e) => reportError(e.message));
+window.addEventListener('unhandledrejection', (e) => reportError(String(e.reason?.message ?? e.reason)));
+
+try {
+  init();
+} catch (e) {
+  reportError(e.message);
+  throw e;
+}

@@ -455,6 +455,12 @@ pre.algo { background: #0e0c0d; border: 1px solid var(--rule); border-top: 2px s
 figure.paper-table { margin: 1.2rem 0; overflow-x: auto; }
 figure.paper-table figcaption { font-size: 0.9rem; color: var(--ink-2); margin-bottom: 0.4rem; }
 .paper-tab td, .paper-tab th { white-space: nowrap; }
+.paper-tab.functions td, .paper-tab.functions th { white-space: normal; }
+.paper-tab.functions td:nth-child(4), .paper-tab.functions td:nth-child(5), .paper-tab.functions td:nth-child(6) { overflow-wrap: anywhere; min-width: 7rem; }
+.paper-tab.functions { font-size: 0.82rem; }
+.paper-tab.functions td:nth-child(2), .paper-tab.functions td:nth-child(3) { white-space: nowrap; }
+* { scrollbar-color: #4a3c3d var(--bg-2); }
+.error-bar { position: sticky; top: 0; z-index: 30; background: var(--crimson-deep); color: #fff; padding: 0.5rem 1rem; text-align: center; border-bottom: 1px solid var(--crimson-glow); }
 .paper-tab.functions td:first-child { font-family: var(--serif-head); font-weight: 600; color: var(--gold); }
 .refs ol { font-size: 0.92rem; padding-left: 1.6rem; }
 .refs li { margin-bottom: 0.3rem; }
