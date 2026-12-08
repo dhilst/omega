@@ -482,3 +482,8 @@ figure.paper-table figcaption { font-size: 0.9rem; color: var(--ink-2); margin-b
   .paper-tab td, .paper-tab th { white-space: normal; }
   .thm, .proof, figure, pre { break-inside: avoid; }
 }
+.paper-tab.inline-tab { width: auto; margin: 0.4rem auto 0.8rem; }
+.paper-tab.inline-tab tr.flip td { color: var(--crimson-glow); }
+.paper-tab.readings td:last-child { white-space: normal; min-width: 12rem; }
+figure.paper-table, .paper .inline-tab { max-width: 100%; }
+.paper .inline-tab { display: block; overflow-x: auto; }

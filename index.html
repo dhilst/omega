@@ -84,6 +84,29 @@
           <h3><span class="secno">3</span> The language</h3>
           <p>A program is a finite product of instructions, written by juxtaposition or with one of <code>* · × ∘</code>; comments start with <code>#</code> or <code>//</code>. Besides the four elementary instructions, the language has the following constructs.</p>
           <div class="thm def"><span class="thm-h">Definition 4 (Wildcards).</span> For π ∈ {0,1,?}<sup>2</sup>, where <code>?</code> matches either bit, <code>π!c</code> = ∏<sub><var>p</var> matches π</sub> τ<sub><var>p</var></sub>. The five proper wildcards are <code>0?!c</code> = 1100, <code>1?!c</code> = 0011, <code>?0!c</code> = 1010, <code>?1!c</code> = 0101 and <code>??!c</code> = 1111.</div>
+          <h4>3.1 Reading a wildcard</h4>
+          <p>The symbol <code>?</code> means “don't care” for one input bit: it matches both 0 and 1. A pattern with a <code>?</code> therefore covers two input patterns (or four, for <code>??</code>), and the instruction flips <var>c</var> on each of them. For example, <code>1?!c</code> means “flip <var>c</var> when <var>a</var> = 1, whatever <var>b</var> is”, so it is <code>10!c * 11!c</code>, with mask 0010 ⊕ 0001 = 0011:</p>
+          <table class="mapping paper-tab inline-tab">
+            <thead><tr><th>a b c</th><th>matches 1?</th><th>after 1?!c</th></tr></thead>
+            <tbody>
+              <tr><td class="mono">0 0 0</td><td>no</td><td class="mono">0 0 0</td></tr>
+              <tr><td class="mono">0 1 0</td><td>no</td><td class="mono">0 1 0</td></tr>
+              <tr class="flip"><td class="mono">1 0 0</td><td>yes</td><td class="mono">1 0 <strong>1</strong></td></tr>
+              <tr class="flip"><td class="mono">1 1 0</td><td>yes</td><td class="mono">1 1 <strong>1</strong></td></tr>
+            </tbody>
+          </table>
+          <p>Starting from <var>c</var> = 0 it leaves <var>c</var> = <var>a</var>, so it is a reversible copy of <var>a</var>. A wildcard adds no new transformation, because it is only a product of elementary ones. What it adds is a <em>cheaper instruction</em>, and that is what the optimizer exploits (§6).</p>
+          <p><strong>Example: IMPLIES.</strong> The implication <var>a</var> → <var>b</var> is false only on input 10, so its truth table and mask are 1101. Its alias is defined elementwise as <code>00!c * 01!c * 11!c</code>, which is three instructions. With wildcards there are three readings of two instructions each, and all three are the same group element:</p>
+          <table class="mapping paper-tab inline-tab readings">
+            <thead><tr><th>program for IMPLIES</th><th>masks</th><th>reading</th></tr></thead>
+            <tbody>
+              <tr><td class="mono">00!c * 01!c * 11!c</td><td class="mono">1000 ⊕ 0100 ⊕ 0001 = 1101</td><td>flip on 00, 01 and 11 (the alias)</td></tr>
+              <tr><td class="mono">??!c * 10!c</td><td class="mono">1111 ⊕ 0010 = 1101</td><td>flip always, unflip on 10, where a → b is false</td></tr>
+              <tr><td class="mono">0?!c * 11!c</td><td class="mono">1100 ⊕ 0001 = 1101</td><td>flip when a = 0, and also on 11</td></tr>
+              <tr><td class="mono">00!c * ?1!c</td><td class="mono">1000 ⊕ 0101 = 1101</td><td>flip when b = 1, and also on 00</td></tr>
+            </tbody>
+          </table>
+          <p>The first wildcard reading is the complement identity of §6.3: an implication is “always true, except on 10”. By Theorem 5 no single instruction has mask 1101, so two is optimal. The optimizer returns the last reading because breadth-first search breaks the tie by instruction order (Table 4).</p>
           <div class="thm def"><span class="thm-h">Definition 5 (Aliases).</span> Aliases are syntactic abbreviations for fixed products (Table 2). They denote group elements and add no expressive power.</div>
           <figure class="paper-table">
             <figcaption><strong>Table 2.</strong> Boolean aliases, their definitions and masks. Computed by the parser.</figcaption>
