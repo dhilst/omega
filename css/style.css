@@ -529,3 +529,10 @@ figure.paper-table, .paper .inline-tab { max-width: 100%; }
   .tape-svg .tape-head { transition: none !important; }
   .tape-svg .tape-cell.changed circle { animation: none; }
 }
+.listing .ins.op-halt { color: var(--violet); }
+.listing .ins.op-set, .listing .ins.op-clear { color: var(--teal); }
+.listing .ins.halted-at { border-color: var(--violet); background: rgba(143, 111, 168, 0.3); color: #fff; }
+.run-halted { color: var(--violet) !important; font-weight: 600; }
+.run-cycle { color: var(--crimson-glow) !important; }
+.tape-svg.halted .tape-center { fill: var(--violet); font-weight: 600; }
+.tape-svg.halted .tape-cell.under-head circle { stroke: var(--violet); stroke-width: 4; }

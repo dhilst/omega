@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  parseTape, tryParseTape, TapeParseError, TapeMachine, runTape, applyStepInt, inverseSteps,
+  parseTape, tryParseTape, execute, isReversible, TapeParseError, TapeMachine, runTape, applyStepInt, inverseSteps,
   lamplighterNormalForm, permutationStats, truthTable, parseCells, TAPE_EXAMPLES, stepsText, mod,
 } from '../js/tape.js';
 
@@ -80,7 +80,7 @@ test('the group is not Abelian: FLIP MOVE ≠ MOVE FLIP', () => {
 });
 
 test('stepping forward then backward restores every state, without history', () => {
-  const src = TAPE_EXAMPLES.map((e) => e.source).join('\n').replace(/^def .*$/gm, '');
+  const src = TAPE_EXAMPLES.slice(0, 10).map((e) => e.source).join('\n').replace(/^def .*$/gm, '');
   const { steps } = parseTape(`def CX = FLIP TOFF FLIP TOFF\n${src.replace(/\bCX2?\b/g, 'CX')}`.replace(/\bNEG\b/g, 'FLIP'));
   const n = 5;
   for (const s of allStates(n)) {
@@ -124,10 +124,11 @@ const expected = {
   'Half adder': ([x, y]) => [x ^ y, x & y],
   'SWAP on 3 cells': ([x, y]) => [y, x],
   'AND of three (ancilla)': ([x, y, z]) => [x & y & z],
+  'Erase the ring (SET/CLEAR)': () => [0, 0, 0, 0],
 };
 
-test('ten examples, each parses and computes what it claims, leaving no garbage', () => {
-  assert.equal(TAPE_EXAMPLES.length, 10);
+test('all examples parse and computes what it claims, leaving no garbage', () => {
+  assert.equal(TAPE_EXAMPLES.length, 14);
   for (const ex of TAPE_EXAMPLES) {
     const { steps } = parseTape(ex.source);
     const rows = truthTable(steps, ex.n, ex.inputs, ex.outputs);
@@ -139,6 +140,10 @@ test('ten examples, each parses and computes what it claims, leaving no garbage'
   }
   const byName = Object.fromEntries(TAPE_EXAMPLES.map((e) => [e.name, e]));
   // The powers example is the identity; the lamplighter word lights cells 0, 1, 2 and stops at cell 5.
+  const run = (name, cells) => { const e = byName[name]; return execute(parseTape(e.source).steps, e.n, cells ?? e.initial ?? new Array(e.n).fill(0)); };
+  assert.deepEqual([run('Search for a 1 (HALT)').status, run('Search for a 1 (HALT)').p], ['halted', 5]);
+  assert.deepEqual([run('Light the ring (HALT)').status, run('Light the ring (HALT)').steps, run('Light the ring (HALT)').cells.join('')], ['halted', 18, '111111']);
+  assert.deepEqual([run('Never halts (HALT)').status, run('Never halts (HALT)').steps], ['cycle', 10]);
   const pw = byName['Powers and inverses'];
   assert.equal(permutationStats(parseTape(pw.source).steps, pw.n).identity, true);
   const ll = lamplighterNormalForm(parseTape(byName['Lamplighter word'].source).steps, 6);
@@ -219,4 +224,109 @@ test('cell lists', () => {
   assert.equal(parseCells('1 1', 4).ok, false);
   assert.equal(parseCells('x', 4).ok, false);
   assert.equal(mod(-1, 5), 4);
+});
+
+test('HALT: stops on 1, otherwise continues; a program with HALT loops', () => {
+  const { steps } = parseTape('MOVE HALT');
+  const m = new TapeMachine(steps, 4, [0, 0, 1, 0]);
+  assert.equal(m.loops, true);
+  m.stepForward(); m.stepForward();
+  assert.equal(m.pc, 0, 'wrapped to the first instruction');
+  assert.equal(m.halted, false);
+  m.stepForward();
+  const e = m.stepForward();
+  assert.equal(e.halted, true);
+  assert.equal(m.halted, true);
+  assert.equal(m.p, 2);
+  assert.equal(m.done, true);
+  assert.equal(m.stepForward(), null);
+  assert.equal(m.time, 4);
+  assert.equal(m.passes, 1);
+  // Stepping back un-halts, then retraces the loop to the start.
+  m.stepBackward();
+  assert.equal(m.halted, false);
+  m.runBackward();
+  assert.deepEqual([m.time, m.pc, m.p, m.cells.join('')], [0, 0, 0, '0010']);
+  // Without HALT a program runs once.
+  const once = new TapeMachine(parseTape('MOVE FLIP').steps, 4);
+  once.runForward();
+  assert.deepEqual([once.pc, once.time, once.done], [2, 2, true]);
+});
+
+test('HALT: a run that never halts comes back to its start, and Run detects it', () => {
+  for (let n = 3; n <= 5; n++) {
+    for (const src of ['MOVE HALT', 'MOVE^2 HALT', 'TOFF MOVE HALT', 'HALT MOVE FLIP MOVE^-1 FLIP']) {
+      const { steps } = parseTape(src);
+      const m = new TapeMachine(steps, n);
+      m.runForward();
+      const r = execute(steps, n, new Array(n).fill(0));
+      if (m.halted) assert.equal(r.status, 'halted');
+      else {
+        assert.equal(m.atStart, true, `${src} on n=${n}`);
+        assert.equal(r.status, 'cycle');
+        assert.equal(r.steps, m.time);
+      }
+    }
+  }
+});
+
+test('HALT: forward k steps then back k steps restores every configuration', () => {
+  const programs = ['MOVE HALT', 'FLIP MOVE HALT', 'TOFF MOVE^-1 FLIP HALT MOVE^2', 'HALT TOFF MOVE'];
+  const n = 4;
+  for (const src of programs) {
+    const { steps } = parseTape(src);
+    for (const s of allStates(n)) {
+      const cells = Array.from({ length: n }, (_, i) => (s.tape >> i) & 1);
+      const m = new TapeMachine(steps, n, cells, s.p);
+      const k = m.runForward(37);
+      for (let i = 0; i < k; i++) assert.ok(m.stepBackward());
+      assert.deepEqual([m.time, m.pc, m.p, m.halted], [0, 0, s.p, false], src);
+      assert.deepEqual(m.cells, cells, src);
+    }
+  }
+});
+
+test('HALT: the lamplighter normal form ignores HALT', () => {
+  assert.equal(lamplighterNormalForm(parseTape('FLIP MOVE HALT').steps, 4).text, 'FLIP MOVE');
+});
+
+test('SET and CLEAR write constants and are not bijections', () => {
+  const n = 4;
+  for (const [op, bit] of [['SET', 1], ['CLEAR', 0]]) {
+    const step = parseTape(op).steps[0];
+    const images = new Set(allStates(n).map((s) => { const r = applyStepInt(step, s.tape, s.p, n); assert.equal((r.tape >> s.p) & 1, bit); return r.p * 2 ** n + r.tape; }));
+    assert.equal(images.size, (n * 2 ** n) / 2, `${op} merges pairs of states`);
+  }
+  assert.equal(isReversible(parseTape('MOVE FLIP TOFF HALT').steps), true);
+  assert.equal(isReversible(parseTape('MOVE SET').steps), false);
+  assert.equal(permutationStats(parseTape('SET').steps, 3), null);
+  assert.equal(lamplighterNormalForm(parseTape('CLEAR').steps, 3), null);
+});
+
+test('SET and CLEAR: stepping back restores erased bits from the history stack', () => {
+  const { steps } = parseTape('SET MOVE CLEAR MOVE SET MOVE^-2 CLEAR TOFF');
+  const n = 4;
+  for (const s of allStates(n)) {
+    const cells = Array.from({ length: n }, (_, i) => (s.tape >> i) & 1);
+    const m = new TapeMachine(steps, n, cells, s.p);
+    m.runForward();
+    assert.equal(m.erased.length, 4);
+    m.runBackward();
+    assert.deepEqual([m.cells, m.p, m.erased.length], [cells, s.p, 0]);
+  }
+});
+
+test('SET and CLEAR: a run can cycle without returning to its start', () => {
+  const { steps } = parseTape('MOVE CLEAR HALT');
+  const r = execute(steps, 4, [1, 1, 1, 1]);
+  assert.equal(r.status, 'cycle');
+  assert.deepEqual(r.cells, [0, 0, 0, 0]);
+  const m = new TapeMachine(steps, 4, [1, 1, 1, 1]);
+  m.runForward();
+  assert.equal(m.repeating, true);
+  assert.equal(m.atStart, false);
+  assert.ok(m.cycle.from > 0, 'the repeated configuration is not the start');
+  m.stepBackward();
+  assert.equal(m.repeating, false);
+  assert.equal(execute(parseTape('SET HALT').steps, 3, [0, 0, 0]).status, 'halted');
 });

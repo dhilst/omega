@@ -3,6 +3,7 @@
 import {
   tryParseTape, TapeMachine, TAPE_EXAMPLES, stepText, stepsText, stepCells, inverseSteps,
   lamplighterNormalForm, permutationStats, truthTable, parseCells, MIN_CELLS, MAX_CELLS, mod,
+  execute, hasHalt, isReversible,
 } from './tape.js';
 import { h, svg } from './visualization.js';
 
@@ -119,10 +120,23 @@ function renderRing(last) {
     if (i === changedCell) { void g.getBBox?.(); g.classList.add('changed'); }
     g.querySelector('.bit').textContent = String(cells[i]);
   });
-  ui.ring.label.textContent = next ? `next: ${stepText(next)}` : (m.steps.length ? 'halted' : 'empty program');
-  ui.ring.sub.textContent = next && next.op === 'TOFF'
-    ? (cells[m.p] & cells[(m.p + 1) % n] ? `both controls 1: cell ${(m.p + 2) % n} flips` : 'a control is 0: nothing flips')
-    : (next && next.op === 'MOVE' ? `head ${m.p} → ${mod(m.p + next.k, n)}` : (next ? `cell ${m.p} flips` : ''));
+  ui.ring.root.classList.toggle('halted', m.halted);
+  let label;
+  let sub = '';
+  if (m.halted) { label = 'HALTED'; sub = `HALT found a 1 on cell ${m.p}`; }
+  else if (m.atStart) { label = 'back at the start'; sub = 'the run is a cycle: it never halts'; }
+  else if (m.repeating) { label = 'repeating'; sub = `same configuration as at step ${m.cycle.from}: it never halts`; }
+  else if (!next) { label = m.steps.length ? 'finished' : 'empty program'; }
+  else {
+    label = `next: ${stepText(next)}`;
+    if (next.op === 'TOFF') sub = cells[m.p] & cells[(m.p + 1) % n] ? `both controls 1: cell ${(m.p + 2) % n} flips` : 'a control is 0: nothing flips';
+    else if (next.op === 'MOVE') sub = `head ${m.p} → ${mod(m.p + next.k, n)}`;
+    else if (next.op === 'HALT') sub = cells[m.p] ? `cell ${m.p} is 1: the machine halts` : `cell ${m.p} is 0: go on`;
+    else if (next.op === 'SET' || next.op === 'CLEAR') sub = `cell ${m.p} ← ${next.op === 'SET' ? 1 : 0}, the old bit goes to history`;
+    else sub = `cell ${m.p} flips`;
+  }
+  ui.ring.label.textContent = label;
+  ui.ring.sub.textContent = sub;
 }
 
 function diffCell(a, b) {
@@ -146,6 +160,18 @@ function render(last = null) {
   $('#tape-head').textContent = String(m.p);
   $('#tape-bits').textContent = m.cells.join('');
   $('#tape-next').textContent = m.current ? stepText(m.current) + (m.current.via ? ` (in ${m.current.via})` : '') : '—';
+  $('#tape-time').textContent = m.loops ? `${m.time} (pass ${m.passes + 1})` : String(m.time);
+  const st = $('#tape-run-status');
+  let state;
+  if (m.halted) state = ['halted', `halted after ${m.time} steps`];
+  else if (m.atStart) state = ['cycle', `back at the start after ${m.time} steps: never halts`];
+  else if (m.repeating) state = ['cycle', `step ${m.time} repeats step ${m.cycle.from}: never halts`];
+  else if (m.done) state = ['done', m.steps.length ? 'finished' : 'empty'];
+  else if (m.time === 0) state = ['ready', m.loops ? 'ready · loops until HALT sees a 1' : 'ready · runs once'];
+  else state = ['running', 'running'];
+  st.textContent = state[1];
+  st.className = `mono run-${state[0]}`;
+  $('#tape-history').textContent = m.reversible ? 'none needed' : `${m.erased.length} erased bit${m.erased.length === 1 ? '' : 's'}${m.erased.length ? `: ${m.erased.slice(-24).join('')}` : ''}`;
   renderRing(last);
 
   // Listing: one chip per primitive step.
@@ -154,11 +180,12 @@ function render(last = null) {
     list.replaceChildren(...m.steps.map((s, i) => h('button', {
       class: `ins op-${s.op.toLowerCase()}`, title: s.via ? `from ${s.via}, line ${s.line}` : `line ${s.line}`,
       onclick: () => { stopPlay(); seek(i); },
-    }, [h('span', { class: 'idx' }, String(i)), ' ', stepText(s)])), h('span', { class: 'ins end' }, 'end'));
+    }, [h('span', { class: 'idx' }, String(i)), ' ', stepText(s)])), h('span', { class: 'ins end' }, m.loops ? '↺ back to 0' : 'end'));
   }
   [...list.children].forEach((el, i) => {
     el.classList.toggle('done', i < m.pc);
-    el.classList.toggle('current', i === m.pc);
+    el.classList.toggle('current', i === m.pc && !m.done);
+    el.classList.toggle('halted-at', m.halted && i === m.pc);
   });
   list.children[m.pc]?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
 
@@ -171,9 +198,9 @@ function render(last = null) {
   if (!m.trace.length) {
     trace.replaceChildren(h('li', { class: 'muted' }, 'No steps executed yet.'));
   } else {
-    trace.replaceChildren(...m.trace.slice(-60).map((e) => h('li', { class: `${e.direction} ${e.changed ? 'flipped' : ''}` }, [
+    trace.replaceChildren(...m.trace.slice(-60).map((e) => h('li', { class: `${e.direction} ${e.changed || e.halted ? 'flipped' : ''}` }, [
       h('span', { class: 'dir' }, e.direction === 'forward' ? '→' : '←'),
-      h('span', { class: 'mono' }, `${e.index}: ${e.direction === 'forward' ? stepText(e.step) : `${stepText(e.step)}⁻¹`}`),
+      h('span', { class: 'mono' }, `${e.index}: ${e.direction === 'forward' || e.step.op === 'HALT' ? stepText(e.step) : (e.step.op === 'SET' || e.step.op === 'CLEAR' ? `undo ${e.step.op}` : `${stepText(e.step)}⁻¹`)}`),
       h('span', { class: 'mono' }, `${e.before.cells.join('')} @${e.before.p} → ${e.after.cells.join('')} @${e.after.p}`),
       h('span', { class: 'note' }, describe(e)),
     ])));
@@ -185,6 +212,13 @@ function render(last = null) {
 function describe(e) {
   if (e.step.op === 'MOVE') return `head ${e.before.p} → ${e.after.p}`;
   if (e.step.op === 'FLIP') return `cell ${e.before.p} flipped`;
+  if (e.step.op === 'SET' || e.step.op === 'CLEAR') {
+    return e.direction === 'forward' ? `cell ${e.before.p} ← ${e.step.op === 'SET' ? 1 : 0}` : `cell ${e.before.p} restored from history`;
+  }
+  if (e.step.op === 'HALT') {
+    if (e.halted) return e.direction === 'forward' ? `cell ${e.before.p} is 1: halt` : 'un-halt';
+    return `cell ${e.before.p} is 0: go on`;
+  }
   return e.changed ? `cell ${(e.before.p + 2) % ui.n} flipped` : 'no flip';
 }
 
@@ -193,10 +227,10 @@ function updateButtons() {
   const ok = !ui.error;
   $('#tape-step').disabled = !ok || m.done;
   $('#tape-run').disabled = !ok || m.done;
-  $('#tape-step-back').disabled = !ok || m.pc === 0;
-  $('#tape-run-back').disabled = !ok || m.pc === 0;
+  $('#tape-step-back').disabled = !ok || m.time === 0;
+  $('#tape-run-back').disabled = !ok || m.time === 0;
   $('#tape-play').disabled = !ok || (m.done && ui.playing !== 'forward');
-  $('#tape-play-back').disabled = !ok || (m.pc === 0 && ui.playing !== 'backward');
+  $('#tape-play-back').disabled = !ok || (m.time === 0 && ui.playing !== 'backward');
   $('#tape-play').textContent = ui.playing === 'forward' ? '❚❚ Pause' : '▷ Play';
   $('#tape-play-back').textContent = ui.playing === 'backward' ? '❚❚ Pause' : '◁ Play back';
 }
@@ -217,8 +251,13 @@ function backward() {
 
 function seek(i) {
   const m = ui.machine;
-  while (m.pc < i) m.stepForward();
-  while (m.pc > i) m.stepBackward();
+  if (m.loops) {
+    // Go forward to the next time the program counter reaches i.
+    for (let k = 0; k < m.steps.length && m.pc !== i && !m.done; k++) m.stepForward();
+  } else {
+    while (m.pc < i) m.stepForward();
+    while (m.pc > i) m.stepBackward();
+  }
   setHeadAngle(m.p * (360 / ui.n), false);
   render();
 }
@@ -235,11 +274,11 @@ function play(direction) {
   stopPlay();
   const m = ui.machine;
   if (direction === 'forward' && m.done) return;
-  if (direction === 'backward' && m.pc === 0) return;
+  if (direction === 'backward' && m.time === 0) return;
   ui.playing = direction;
   const tick = () => {
     const e = direction === 'forward' ? forward() : backward();
-    const more = direction === 'forward' ? !ui.machine.done : ui.machine.pc > 0;
+    const more = direction === 'forward' ? !ui.machine.done && !ui.machine.repeating : ui.machine.time > 0;
     if (!e || !more) { stopPlay(); return; }
     ui.timer = setTimeout(tick, delayMs());
   };
@@ -301,13 +340,31 @@ function renderAnalysis() {
   const stats = permutationStats(steps, n);
   const inv = inverseSteps(steps);
   const clip = (t) => (t.length > 400 ? `${t.slice(0, 400)} …` : t);
+  const loops = hasHalt(steps);
+  const reversible = isReversible(steps);
+  const run = execute(steps, n, ui.initial, 0, 200_000);
+  const runText = {
+    finished: `runs once and stops after ${run.steps} steps`,
+    halted: `halts after ${run.steps} steps, with the head on cell ${run.p}`,
+    cycle: reversible
+      ? `never halts: after ${run.steps} steps it is back at its start (the run is a cycle)`
+      : `never halts: after ${run.steps} steps it repeats a configuration`,
+    limit: `has not halted after ${run.steps.toLocaleString()} steps`,
+  }[run.status];
   const rows = [
+    ['Reversible?', reversible
+      ? 'yes: every step is a bijection of the states'
+      : h('span', { class: 'emph' }, 'no: SET and CLEAR erase bits, so the program is not a permutation. The debugger can still step back only because it stores every erased bit.')],
+    ['Control', loops ? 'loops: after the last instruction it jumps back to the first, until a HALT finds a 1' : 'straight line: runs once'],
+    ['From the initial tape', runText],
     ['States', `${n} · 2^${n} = ${(n * 2 ** n).toLocaleString()}`],
     ['Primitive steps', String(steps.length)],
     ['Net head shift', `${shift} (mod ${n})`],
     ['Lamplighter normal form', nf
       ? h('span', {}, [h('code', { class: 'emph' }, nf.text), h('span', { class: 'muted' }, ` · flips cells at offsets {${nf.offsets.join(', ')}} from the start, then stops ${nf.shift} cells on`)])
-      : h('span', { class: 'muted' }, 'The program uses TOFF, so it reads the tape. It is no longer a lamplighter element, and no flip pattern describes it.')],
+      : h('span', { class: 'muted' }, reversible
+        ? 'The program uses TOFF, so it reads the tape. It is no longer a lamplighter element, and no flip pattern describes it.'
+        : 'The program erases bits, so it is not a group element.')],
   ];
   if (stats) {
     rows.push(
@@ -317,9 +374,10 @@ function renderAnalysis() {
       ['Parity', stats.even ? 'even permutation' : 'odd permutation'],
     );
   } else {
-    rows.push(['Permutation', h('span', { class: 'muted' }, 'too large to tabulate for this n and length')]);
+    rows.push(['Permutation', h('span', { class: 'muted' }, reversible ? 'too large to tabulate for this n and length' : 'not a permutation')]);
   }
-  rows.push(['Inverse program', h('code', {}, clip(stepsText(inv)))]);
+  if (stats && loops) rows.splice(rows.findIndex((r) => r[0] === 'Identity?'), 0, ['One pass', h('span', { class: 'muted' }, 'The rows below describe one pass through the program, with HALT as a no-op.')]);
+  rows.push(['Inverse program', reversible ? h('code', {}, clip(stepsText(inv))) : h('span', { class: 'muted' }, 'none: an erased bit cannot be recomputed')]);
   facts.replaceChildren(...rows.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]));
   renderTruth();
 }
@@ -347,6 +405,7 @@ function renderTruth() {
         ...outs.cells.map((c) => h('th', {}, `out ${c}`)),
         h('th', {}, 'tape before → after'),
         h('th', {}, 'head'),
+        h('th', {}, 'run'),
         h('th', {}, 'clean'),
         h('th', {}, ''),
       ])),
@@ -355,6 +414,7 @@ function renderTruth() {
         ...r.outputs.map((b) => h('td', { class: 'mono emph' }, String(b))),
         h('td', { class: 'mono' }, `${r.before.join('')} → ${r.after.join('')}`),
         h('td', { class: 'mono' }, String(r.head)),
+        h('td', { class: 'note' }, { finished: `${r.steps} steps`, halted: `halts, ${r.steps} steps`, cycle: 'never halts', limit: 'no halt yet' }[r.status]),
         h('td', {}, r.clean ? '✓' : '✗'),
         h('td', {}, h('button', {
           class: 'ghost small',
@@ -365,7 +425,7 @@ function renderTruth() {
     ]),
     h('p', { class: 'hint' }, allClean
       ? 'Every row is clean: the program leaves no garbage.'
-      : 'Rows marked ✗ leave a non-output cell changed or the head away from cell 0.'),
+      : 'Rows marked ✗ never halt, leave a non-output cell changed, or leave the head away from cell 0.'),
   );
 }
 
@@ -375,8 +435,8 @@ function loadExample(ex) {
   $('#tape-outputs').value = ex.outputs.join(' ');
   ui.n = ex.n;
   $('#tape-n').value = String(ex.n);
-  ui.initial = new Array(ex.n).fill(0);
-  for (const c of ex.inputs) ui.initial[c] = 1;
+  ui.initial = ex.initial ? ex.initial.slice() : new Array(ex.n).fill(0);
+  if (!ex.initial) for (const c of ex.inputs) ui.initial[c] = 1;
   ui.machine = new TapeMachine([], ui.n, ui.initial, 0);
   buildRing();
   onSource();
@@ -419,7 +479,14 @@ function init() {
 
   $('#tape-step').addEventListener('click', () => { stopPlay(); forward(); });
   $('#tape-step-back').addEventListener('click', () => { stopPlay(); backward(); });
-  $('#tape-run').addEventListener('click', () => { stopPlay(); ui.machine.runForward(); setHeadAngle(ui.machine.p * (360 / ui.n), false); render(); });
+  $('#tape-run').addEventListener('click', () => {
+    stopPlay();
+    const m = ui.machine;
+    m.runForward(500_000);
+    setHeadAngle(m.p * (360 / ui.n), false);
+    render();
+    if (!m.done && !m.repeating) $('#tape-run-status').textContent = `still running after ${m.time} steps (press Run again to continue)`;
+  });
   $('#tape-run-back').addEventListener('click', () => { stopPlay(); ui.machine.runBackward(); setHeadAngle(ui.machine.p * (360 / ui.n), false); render(); });
   $('#tape-reset').addEventListener('click', () => { stopPlay(); ui.machine.reset(ui.initial, 0); setHeadAngle(0, false); render(); });
   $('#tape-play').addEventListener('click', () => play('forward'));
