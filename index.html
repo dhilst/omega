@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reversible Boolean Machine</title>
+  <meta name="description" content="Reversible computation and algebraic program optimization through products of transpositions.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23141213'/%3E%3Ctext x='16' y='24' font-size='22' text-anchor='middle' fill='%23c8203f' font-family='serif'%3E%E2%8A%95%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=EB+Garamond:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;600&family=UnifrakturMaguntia&display=swap">
+  <link rel="stylesheet" href="./css/style.css">
+</head>
+<body>
+  <header class="masthead">
+    <div class="ornament" aria-hidden="true">❦ ✠ ❦</div>
+    <h1>Reversible Boolean Machine</h1>
+    <p class="subtitle">Reversible computation and algebraic program optimization through products of transpositions.</p>
+    <p class="epigraph">G = S<sub>2</sub><sup>4</sup> &nbsp;·&nbsp; |G| = 16 &nbsp;·&nbsp; T<sub>i</sub>T<sub>j</sub> = T<sub>j</sub>T<sub>i</sub> &nbsp;·&nbsp; T<sub>i</sub><sup>2</sup> = id</p>
+  </header>
+
+  <nav class="tabs" role="tablist" aria-label="Sections">
+    <button role="tab" data-tab="lab" aria-selected="true">Laboratory</button>
+    <button role="tab" data-tab="normal">Normal Form</button>
+    <button role="tab" data-tab="optimize">Optimizer</button>
+    <button role="tab" data-tab="cayley">Cayley Graph</button>
+    <button role="tab" data-tab="equiv">Equivalence</button>
+    <button role="tab" data-tab="treatise">Treatise</button>
+    <button role="tab" data-tab="library">Library</button>
+  </nav>
+
+  <main>
+    <!-- ============ LABORATORY ============ -->
+    <section class="panel" id="tab-lab" role="tabpanel" data-panel="lab">
+      <div class="grid two">
+        <div class="folio">
+          <h2>Program</h2>
+          <div class="toolbar">
+            <label>Example
+              <select id="examples"></select>
+            </label>
+            <button id="btn-share" class="ghost" title="Copy a link containing this program">Share link</button>
+          </div>
+          <div class="editor" id="editor-main"></div>
+          <div class="status" id="parse-status" aria-live="polite"></div>
+
+          <h3>Registers</h3>
+          <div class="registers" id="registers">
+            <div class="reg" data-reg="a"><span class="reg-name">a</span><button class="bit" aria-label="toggle a">0</button><span class="reg-note">input · immutable</span></div>
+            <div class="reg" data-reg="b"><span class="reg-name">b</span><button class="bit" aria-label="toggle b">0</button><span class="reg-note">input · immutable</span></div>
+            <div class="reg" data-reg="c"><span class="reg-name">c</span><button class="bit" aria-label="toggle c">0</button><span class="reg-note">target</span></div>
+          </div>
+          <p class="hint">Click a bit to edit the registers. Editing resets the program counter to 0; use <em>Treat as output</em> to place the registers after the last instruction and compute backward.</p>
+
+          <div class="controls">
+            <button id="btn-reset" title="Reset to the initial registers (R)">⟲ Reset</button>
+            <button id="btn-run-back" title="Run backward to the start">⏮ Run back</button>
+            <button id="btn-step-back" title="Step backward (←)">◀ Step</button>
+            <button id="btn-play" title="Animate forward execution">▷ Play</button>
+            <button id="btn-step" title="Step forward (→)">Step ▶</button>
+            <button id="btn-run" title="Run forward to the end">Run ⏭</button>
+            <button id="btn-as-output" title="Keep registers, move the program counter to the end">Treat as output</button>
+          </div>
+          <div class="machine-status">
+            <div><span class="label">pc</span> <output id="pc">0</output> / <output id="pc-len">0</output></div>
+            <div><span class="label">state</span> <output id="state-bits" class="mono">000</output></div>
+            <div><span class="label">next</span> <output id="next-ins" class="mono">—</output></div>
+            <div><span class="label">prefix</span> <output id="prefix-mask" class="mono">0000</output></div>
+          </div>
+          <div class="listing" id="listing" aria-label="Instruction listing"></div>
+        </div>
+
+        <div class="folio">
+          <h2>The Eight States</h2>
+          <p class="hint" id="states-caption">Swaps of the instruction at the program counter are drawn in crimson.</p>
+          <div id="lab-states" class="figure"></div>
+          <h3>Execution trace</h3>
+          <ol class="trace" id="trace"></ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ NORMAL FORM ============ -->
+    <section class="panel" id="tab-normal" role="tabpanel" data-panel="normal" hidden>
+      <div class="grid two">
+        <div class="folio">
+          <h2>Canonical Normal Form</h2>
+          <dl class="facts">
+            <dt>Original program</dt><dd><code id="nf-original"></code></dd>
+            <dt>Expanded transpositions</dt><dd><code id="nf-expanded"></code></dd>
+            <dt>Canonical normal form</dt><dd><code id="nf-canonical" class="emph"></code></dd>
+            <dt>Resulting mask</dt><dd><div id="nf-mask"></div></dd>
+            <dt>Cycle notation (binary)</dt><dd><code id="nf-cycles-bin"></code></dd>
+            <dt>Cycle notation (decimal)</dt><dd><code id="nf-cycles-dec"></code></dd>
+            <dt>Boolean function f(a,b)</dt><dd><span id="nf-function"></span></dd>
+          </dl>
+          <h3>Cancellation</h3>
+          <p class="hint">One left-to-right pass with a four-bit accumulator: O(N) time, O(1) working space. Struck pairs annihilate by T·T = id; commutativity lets them meet.</p>
+          <div id="nf-cancel"></div>
+          <div class="toolbar">
+            <button id="nf-replace">Replace program with canonical form</button>
+          </div>
+        </div>
+        <div class="folio">
+          <h2>Permutation</h2>
+          <h3>Two-line notation</h3>
+          <div class="toggle-row">
+            <label><input type="radio" name="tl-base" value="binary" checked> binary</label>
+            <label><input type="radio" name="tl-base" value="decimal"> decimal</label>
+          </div>
+          <div id="nf-twoline"></div>
+          <h3>Active and inactive swaps</h3>
+          <div id="nf-states" class="figure"></div>
+          <h3>Input / output mapping</h3>
+          <div id="nf-mapping"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ OPTIMIZER ============ -->
+    <section class="panel" id="tab-optimize" role="tabpanel" data-panel="optimize" hidden>
+      <div class="grid two wide-right">
+        <div class="folio">
+          <h2>Cost Model</h2>
+          <label class="block">Objective
+            <select id="objective">
+              <option value="transpositions">Minimum elementary transpositions</option>
+              <option value="instructions" selected>Minimum executable instructions (wildcards)</option>
+              <option value="weighted">Minimum weighted execution cost</option>
+            </select>
+          </label>
+          <p class="hint" id="objective-note"></p>
+          <div id="weights" class="weights"></div>
+          <div class="toolbar">
+            <button id="weights-reset" class="ghost">Restore default costs</button>
+          </div>
+          <p class="caveat">Costs are an abstract model. Fewer instructions or a lower weighted cost do not necessarily mean faster wall-clock execution on any real machine.</p>
+        </div>
+        <div class="folio">
+          <h2>Optimization Report</h2>
+          <div id="opt-report"></div>
+          <div class="toolbar">
+            <button id="opt-use-canonical">Replace with canonical form</button>
+            <button id="opt-use-optimized" class="primary">Replace with optimized program</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ CAYLEY ============ -->
+    <section class="panel" id="tab-cayley" role="tabpanel" data-panel="cayley" hidden>
+      <div class="grid two wide-left">
+        <div class="folio">
+          <h2>Cayley Graph of G</h2>
+          <div class="toggle-row" id="cayley-mode">
+            <label><input type="radio" name="cayley-mode" value="optimized" checked> optimized shortest path</label>
+            <label><input type="radio" name="cayley-mode" value="program"> walk of the program</label>
+          </div>
+          <div class="toggle-row">
+            <label class="slider-label">step <input type="range" id="cayley-step" min="0" max="0" value="0"> <output id="cayley-step-out">0/0</output></label>
+            <button id="cayley-prev" class="ghost small">◀</button>
+            <button id="cayley-next" class="ghost small">▶</button>
+          </div>
+          <div id="cayley" class="figure cayley"></div>
+          <div id="cayley-legend" class="legend"></div>
+          <p class="hint">Vertices are the sixteen transformations, edges compose with one native instruction of the selected cost model (set on the Optimizer tab). Every edge is undirected because every instruction is its own inverse. Click a vertex.</p>
+        </div>
+        <div class="folio">
+          <h2>Inspection</h2>
+          <div id="cayley-info"></div>
+          <h3>Optimal programs for every element</h3>
+          <p class="hint" id="cayley-table-note"></p>
+          <div id="cayley-table"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ EQUIVALENCE ============ -->
+    <section class="panel" id="tab-equiv" role="tabpanel" data-panel="equiv" hidden>
+      <div class="grid two">
+        <div class="folio">
+          <h2>Program P</h2>
+          <div class="editor small" id="editor-p"></div>
+          <div class="status" id="status-p"></div>
+          <div class="toolbar"><button id="eq-from-main" class="ghost">Copy from laboratory</button></div>
+        </div>
+        <div class="folio">
+          <h2>Program Q</h2>
+          <div class="editor small" id="editor-q"></div>
+          <div class="status" id="status-q"></div>
+          <div class="toolbar"><button id="eq-swap" class="ghost">Swap P and Q</button></div>
+        </div>
+      </div>
+      <div class="folio">
+        <h2>Verdict</h2>
+        <div id="eq-result"></div>
+      </div>
+    </section>
+
+    <!-- ============ TREATISE ============ -->
+    <section class="panel treatise" id="tab-treatise" role="tabpanel" data-panel="treatise" hidden>
+      <div class="folio prose">
+        <h2>A Short Treatise on the Machine</h2>
+
+        <h3>I. Reversible Boolean transformations</h3>
+        <p>The machine holds three bits <var>a</var>, <var>b</var>, <var>c</var>, so it has 2<sup>3</sup> = 8 states, written <code>abc</code> from <code>000</code> to <code>111</code>. A program is a function from states to states. It is <em>reversible</em> when that function is a bijection: different inputs always give different outputs, so the input can be recovered from the output.</p>
+        <p>The instruction <code>11!c</code> flips <var>c</var> when <var>a</var> = <var>b</var> = 1. It sends <code>110 ↦ 111</code> and <code>111 ↦ 110</code> and fixes the other six states. Running it again undoes it. This is the Toffoli gate.</p>
+
+        <h3>II. Information preservation</h3>
+        <p>The ordinary gate <code>c := a AND b</code> is not reversible: it overwrites <var>c</var>, so from <code>c = 0</code> you cannot tell whether the old value was 0 or 1. Two inputs collide and one bit of information is erased. The reversible version <code>AND = 11!c</code> instead computes <code>c := c ⊕ (a ∧ b)</code>. Starting from <code>c = 0</code> it leaves <var>a ∧ b</var> in <var>c</var>, and it erases nothing, because <var>a</var> and <var>b</var> stay put and the old <var>c</var> can be recovered by applying the instruction again.</p>
+
+        <h3>III. Permutations and transpositions</h3>
+        <p>A bijection of a finite set is a <em>permutation</em>. A <em>transposition</em> swaps two elements and fixes the rest. Each elementary instruction is a transposition of two states that differ only in <var>c</var>:</p>
+        <pre class="display">00!c = (000 001)    01!c = (010 011)
+10!c = (100 101)    11!c = (110 111)</pre>
+        <p>The four are <em>disjoint</em>: no state is moved by two of them. The program <code>XOR = 01!c * 10!c</code> is the permutation <code>(010 011)(100 101)</code>, which in decimal is <code>(2 3)(4 5)</code>.</p>
+
+        <h3>IV. Group generators</h3>
+        <p>Composing the four transpositions in every possible way gives every transformation the machine can perform, so they <em>generate</em> the group G. A transposition is either present in a product or not, so G has 2<sup>4</sup> = 16 elements. Each is recorded as a four-bit mask, read left to right as patterns 00, 01, 10, 11. <code>OR = 01!c * 10!c * 11!c</code> is the mask <code>0111</code>.</p>
+
+        <h3>V. Abelian groups</h3>
+        <p>A group is <em>Abelian</em> when the order of its elements in a product does not matter. Disjoint transpositions commute: whether <code>00!c</code> or <code>11!c</code> acts first, they touch different states. Hence <code>AND * NOR = NOR * AND</code>. This is unusual; most permutation groups, such as all permutations of three objects, are not Abelian.</p>
+
+        <h3>VI. Involutions</h3>
+        <p>An <em>involution</em> is its own inverse: applied twice it is the identity. Every element of G is one, because each transposition is, and the transpositions commute: (T<sub>1</sub>T<sub>2</sub>)<sup>2</sup> = T<sub>1</sub><sup>2</sup>T<sub>2</sub><sup>2</sup> = id. In the masks, every <code>m ⊕ m = 0000</code>. So composition is bitwise XOR and G ≅ (ℤ/2)<sup>4</sup>.</p>
+
+        <h3>VII. Eight machine states versus sixteen transformations</h3>
+        <p>Do not confuse the 8 <em>states</em> the machine can be in with the 16 <em>transformations</em> a program can perform. A state is a point: <code>101</code>. A transformation is a whole rule for moving every point: <code>0110</code> moves <code>010 ↔ 011</code> and <code>100 ↔ 101</code>. The Laboratory draws states; the Cayley graph draws transformations.</p>
+
+        <h3>VIII. Composition: Boolean functions versus reversible transformations</h3>
+        <p>Composing ordinary Boolean functions feeds outputs into inputs: <code>NOT(AND(a,b))</code> is NAND. Composing reversible transformations here does something else. Each instruction adds a function of the fixed inputs into <var>c</var> by XOR, so a product <em>adds</em> the functions: <code>AND * OR</code> computes <code>c ⊕ (a∧b) ⊕ (a∨b) = c ⊕ (a⊕b)</code>, which is <code>XOR</code>, not <code>AND(OR(…))</code>. Likewise <code>AND * NOT</code> is <code>NAND</code> because adding the constant 1 negates, and <code>AND * OR * XOR = id</code>.</p>
+
+        <h3>IX. Canonical normal forms</h3>
+        <p>Two rules, <code>T<sub>i</sub>T<sub>j</sub> = T<sub>j</sub>T<sub>i</sub></code> and <code>T<sub>i</sub>T<sub>i</sub> = id</code>, reduce any program to a product of <em>distinct</em> transpositions written in the fixed order 00, 01, 10, 11. Example:</p>
+        <pre class="display">11!c * 01!c * 11!c
+  = 11!c * 11!c * 01!c     (commute)
+  = 01!c                   (cancel)</pre>
+        <p>Every element has exactly one normal form, so two programs are equal if and only if their normal forms are identical. The normalizer computes it in one pass with a four-bit accumulator.</p>
+
+        <h3>X. Algebraic program optimization</h3>
+        <p>The normal form uses the fewest <em>elementary transpositions</em>, but wildcards can do better on <em>instruction count</em>. <code>?0!c</code> flips <var>c</var> whenever <var>b</var> = 0, so <code>00!c * 10!c = ?0!c</code>. Algebra finds less obvious rewrites. OR is <code>0111</code>, and <code>0111 = 1111 ⊕ 1000</code>, so <code>OR = ??!c * 00!c</code>: "flip always, then unflip on 00". Three instructions become two.</p>
+
+        <h3>XI. Shortest-path optimization</h3>
+        <p>Greedy rewriting may stop short of the best program. Exact optimization draws the Cayley graph: one vertex per transformation, and an edge from <var>g</var> to <var>g ⊕ i</var> for each native instruction <var>i</var>. A program is a walk from the identity, and an optimal program is a shortest path to the program's normal form. With equal costs breadth-first search finds it; with different nonnegative costs Dijkstra's algorithm does. There are only 16 vertices, so all optimal programs are precomputed and the search proves optimality outright. These costs are a model: fewer instructions need not mean faster wall-clock execution.</p>
+
+        <h3>XII. Program equivalence</h3>
+        <p>Programs P and Q are equivalent when they perform the same transformation, which happens exactly when <code>P * Q<sup>-1</sup></code> normalizes to <code>id</code>. Because the group is Abelian and involutive, this is the same as their masks being equal. The checker also runs both programs on all eight states. When they differ it names a state where the outputs disagree, for example <code>AND</code> versus <code>OR</code> on input <code>010</code>.</p>
+
+        <h3>XIII. Backward computation</h3>
+        <p>Since every instruction has an inverse, a program can run backward. Step back by applying the inverse of the previous instruction to the <em>current</em> registers. Nothing is remembered, and no history is needed. Set the registers to an output, press <em>Treat as output</em>, then <em>Run back</em>: the machine finds the one input that produces it.</p>
+
+        <h3>XIV. Limits: why the machine is not universal</h3>
+        <p>The only target is <var>c</var>, and <var>a</var>, <var>b</var> can never change. Every program therefore keeps each pair of states <code>ab0, ab1</code> together, and it can only choose, independently for each of the four input patterns, whether to swap that pair. That gives 16 transformations out of the 8! = 40 320 permutations of eight states. It cannot copy, swap or negate <var>a</var> or <var>b</var>, cannot chain one computation's output into the next, and cannot compute functions of more than two bits. Universal reversible computation (for example with Toffoli gates on any wires, plus ancilla bits) needs gates whose targets can be any register.</p>
+
+        <h3>Language reference</h3>
+        <pre class="display">elementary   00!c  01!c  10!c  11!c
+wildcards    0?!c  1?!c  ?0!c  ?1!c  ??!c      (? matches 0 or 1)
+aliases      AND OR XOR NAND NOR XNOR IMPLIES NOT TRUE FALSE
+identity     id
+product      juxtaposition, newline, or  *  ·  ×  ∘
+comments     # to end of line     // to end of line</pre>
+        <table class="mapping aliases-table">
+          <thead><tr><th>alias</th><th>definition</th><th>mask</th></tr></thead>
+          <tbody id="alias-table"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ============ LIBRARY ============ -->
+    <section class="panel" id="tab-library" role="tabpanel" data-panel="library" hidden>
+      <div class="grid two">
+        <div class="folio">
+          <h2>Save</h2>
+          <p class="hint">Programs are stored in this browser's localStorage. Nothing leaves your machine.</p>
+          <div class="toolbar">
+            <input id="lib-name" type="text" placeholder="name of the program" aria-label="Program name">
+            <button id="lib-save" class="primary">Save current program</button>
+          </div>
+          <h2>Share</h2>
+          <p class="hint">The link carries the program (and equivalence programs, registers) in the URL fragment, which is not sent to any server.</p>
+          <div class="toolbar">
+            <input id="share-url" type="text" readonly aria-label="Share link">
+            <button id="share-copy">Copy</button>
+          </div>
+        </div>
+        <div class="folio">
+          <h2>Saved programs</h2>
+          <ul id="lib-list" class="lib-list"></ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="colophon">
+    <div class="ornament" aria-hidden="true">✠</div>
+    <p>Static page. Engine in plain JavaScript modules, independent of the DOM. <a href="https://github.com/dhilst/omega">Source</a>.</p>
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="./js/ui.js"></script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+{
+  "name": "reversible-boolean-machine",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Reversible computation and algebraic program optimization through products of transpositions.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "serve": "python3 -m http.server 8000"
+  },
+  "license": "MIT"
+}
