@@ -26,6 +26,7 @@
     <button role="tab" data-tab="cayley">Cayley Graph</button>
     <button role="tab" data-tab="equiv">Equivalence</button>
     <button role="tab" data-tab="treatise">Treatise</button>
+    <button role="tab" data-tab="paper">Paper</button>
     <button role="tab" data-tab="library">Library</button>
   </nav>
 
@@ -264,6 +265,162 @@ comments     # to end of line     // to end of line</pre>
           <tbody id="alias-table"></tbody>
         </table>
       </div>
+    </section>
+
+    <!-- ============ PAPER ============ -->
+    <section class="panel" id="tab-paper" role="tabpanel" data-panel="paper" hidden>
+      <article class="folio paper" id="paper">
+        <header class="paper-head">
+          <p class="paper-kind">Technical note · December 2026</p>
+          <h2 class="paper-title">Computation as Permutation: Recovering Every Binary Boolean Function by Bit Flips on a Three-Bit Register Machine</h2>
+          <p class="paper-sub">Normal forms, exact optimization and equivalence in the group S<sub>2</sub><sup>4</sup> of products of transpositions</p>
+          <div class="paper-actions"><button id="paper-print" class="ghost small">Print / save as PDF</button></div>
+        </header>
+
+        <section class="abstract">
+          <h3>Abstract</h3>
+          <p>We present a model of computation built on permutation theory. The machine has a three-bit register (<var>a</var>, <var>b</var>, <var>c</var>) and a single kind of primitive action: flip the bit <var>c</var> when the inputs (<var>a</var>, <var>b</var>) match a pattern. Each such conditional flip is a transposition of two of the eight register states. A program is a product of transpositions, so it is a permutation, and running a program is applying that permutation. The four elementary flips generate an Abelian group of order 16 isomorphic to (ℤ/2)<sup>4</sup>. Our central result is that these sixteen permutations are in one-to-one correspondence with the sixteen Boolean functions <var>f</var> : 𝔹 × 𝔹 → 𝔹. Every binary function is recovered as <var>c</var> ← <var>c</var> ⊕ <var>f</var>(<var>a</var>,<var>b</var>), reversibly and without erasing any information. We then exploit the group structure: a canonical normal form computable in O(N) time and O(1) space; an equivalence test with explicit counterexamples; and exact program optimization as shortest paths in a sixteen-vertex Cayley graph under user-defined costs. We show that greedy algebraic rewriting can be strictly suboptimal while exact search is cheap enough to precompute, and that the machine, though complete for binary functions, is not computationally universal. Every claim is checked by exhaustive enumeration, and the tables are computed live by the engine that runs the playground.</p>
+        </section>
+
+        <section>
+          <h3><span class="secno">1</span> Introduction</h3>
+          <p>Landauer observed that logically irreversible operations, those that erase information, have an unavoidable thermodynamic cost [1]. Bennett showed that any computation can be made logically reversible [2]. Toffoli [3] and Fredkin and Toffoli [4] then introduced reversible gates that are universal for Boolean logic. Real reversible circuits are permutations of a state space, and synthesizing and optimizing them is a search problem over permutation groups [5].</p>
+          <p>This note takes the permutation view as the definition of computation itself. The only primitive is a conditional bit flip, which is a transposition. Programs are therefore products of transpositions, and the question “which functions can be computed?” becomes “which permutations can be generated, and what do they do to the output bit?”. For a three-bit register with two read-only inputs, the answer is exact and complete. The generated group has 16 elements, and they recover precisely the 16 Boolean functions 𝔹 × 𝔹 → 𝔹, the full set of binary connectives, including AND, OR, XOR, NAND, implication, projections and constants.</p>
+          <p>The model is the smallest non-trivial slice of that picture. We fix the two inputs of a Toffoli-style gate and let only the target change. The group of reachable transformations collapses to 16 elements, which is small enough to answer every structural question exactly: normal forms, equivalence and optimal synthesis. We still keep the vocabulary of the general problem (transpositions, generators, Cayley graphs, shortest-path synthesis), so the machine is a fully worked example of ideas that, at scale, run into combinatorial explosion.</p>
+          <p><strong>Contributions.</strong> (i) A permutation model of computation by conditional bit flips, and a proof that it recovers all sixteen binary Boolean functions, each by exactly one permutation (§2, Theorem 2). (ii) A language with wildcard instructions and Boolean aliases (§3). (iii) Forward and backward operational semantics without history (§4). (iv) A canonical normal form with a single-pass, constant-space normalizer (§5). (v) An optimizer with three explainable greedy passes and an exact pass based on breadth-first search or Dijkstra's algorithm, together with diameter results for two cost models and a concrete case where greedy rewriting fails (§6). (vi) An equivalence decision procedure that yields a counterexample state (§7). (vii) A precise statement of the machine's expressive limits (§8).</p>
+        </section>
+
+        <section>
+          <h3><span class="secno">2</span> Computation as permutation</h3>
+          <p>The machine is a three-bit register, 𝔹 = {0,1}. Bits <var>a</var> and <var>b</var> hold the inputs and are never written. Bit <var>c</var> is the only bit that computation touches, and the only thing computation can do to it is <em>flip</em> it, conditionally on the inputs. A flip loses no information, since flipping again restores the bit. So every computation step is a bijection of the register states, and every computation is a permutation.</p>
+          <div class="thm def"><span class="thm-h">Definition 1 (States).</span> The state space is <var>S</var> = {0,1}<sup>3</sup>, with states written <code>abc</code> and encoded as 4<var>a</var> + 2<var>b</var> + <var>c</var> ∈ {0,…,7}. An <em>input pattern</em> is a pair <var>p</var> = <var>ab</var> ∈ {00, 01, 10, 11}.</div>
+          <div class="thm def"><span class="thm-h">Definition 2 (Elementary instructions).</span> For each pattern <var>p</var>, the instruction <code><var>p</var>!c</code> is the transposition τ<sub><var>p</var></sub> = (<var>p</var>0 <var>p</var>1) of <var>S</var>: it flips <var>c</var> exactly when (<var>a</var>,<var>b</var>) = <var>p</var>. Thus τ<sub>00</sub> = (000 001), τ<sub>01</sub> = (010 011), τ<sub>10</sub> = (100 101) and τ<sub>11</sub> = (110 111).</div>
+          <div class="thm prop"><span class="thm-h">Proposition 1.</span> The four τ<sub><var>p</var></sub> have pairwise disjoint supports. Consequently each is an involution (τ<sub><var>p</var></sub><sup>2</sup> = id), and any two commute (τ<sub><var>p</var></sub>τ<sub><var>q</var></sub> = τ<sub><var>q</var></sub>τ<sub><var>p</var></sub>).</div>
+          <div class="proof"><em>Proof.</em> The support of τ<sub><var>p</var></sub> is {<var>p</var>0, <var>p</var>1}, and distinct patterns give disjoint pairs. A transposition squared is the identity, and permutations with disjoint supports commute. ∎</div>
+          <div class="thm def"><span class="thm-h">Definition 3.</span> <var>G</var> = ⟨τ<sub>00</sub>, τ<sub>01</sub>, τ<sub>10</sub>, τ<sub>11</sub>⟩ ≤ Sym(<var>S</var>). For <var>m</var> = <var>m</var><sub>00</sub><var>m</var><sub>01</sub><var>m</var><sub>10</sub><var>m</var><sub>11</sub> ∈ {0,1}<sup>4</sup>, define φ(<var>m</var>) = ∏<sub><var>p</var></sub> τ<sub><var>p</var></sub><sup><var>m</var><sub><var>p</var></sub></sup>. We call <var>m</var> the <em>mask</em> of φ(<var>m</var>). The leftmost bit belongs to pattern 00, so <code>00!c</code> = 1000 and <code>11!c</code> = 0001.</div>
+          <div class="thm"><span class="thm-h">Theorem 1.</span> φ : ((ℤ/2)<sup>4</sup>, ⊕) → <var>G</var> is a group isomorphism. In particular |<var>G</var>| = 16, <var>G</var> ≅ S<sub>2</sub><sup>4</sup> is Abelian, every non-identity element has order 2, and composition of transformations is bitwise XOR of masks.</div>
+          <div class="proof"><em>Proof.</em> By Proposition 1 the product defining φ does not depend on the order of its factors, and φ(<var>m</var> ⊕ <var>m</var>′) = φ(<var>m</var>)φ(<var>m</var>′) because τ<sub><var>p</var></sub><sup>2</sup> = id. Every word in the generators reduces to some φ(<var>m</var>), so φ is surjective. It is injective because φ(<var>m</var>) moves the state <var>p</var>0 if and only if <var>m</var><sub><var>p</var></sub> = 1, so <var>m</var> can be read off the permutation. ∎</div>
+          <div class="thm prop"><span class="thm-h">Proposition 2 (Boolean reading).</span> φ(<var>m</var>)(<var>a</var>,<var>b</var>,<var>c</var>) = (<var>a</var>, <var>b</var>, <var>c</var> ⊕ <var>f<sub>m</sub></var>(<var>a</var>,<var>b</var>)), where <var>f<sub>m</sub></var>(<var>p</var>) = <var>m</var><sub><var>p</var></sub>. Hence <var>f</var><sub><var>m</var>⊕<var>m</var>′</sub> = <var>f<sub>m</sub></var> ⊕ <var>f</var><sub><var>m</var>′</sub>: composing reversible transformations <em>adds</em> their Boolean functions over GF(2).</div>
+          <div class="proof"><em>Proof.</em> The first claim is immediate from Definition 2. The second follows from Theorem 1. ∎</div>
+          <p class="remark"><em>Remark.</em> This differs sharply from ordinary function composition, where an output feeds an input. For example, <code>AND * OR</code> = 0001 ⊕ 0111 = 0110 = <code>XOR</code>, because (<var>a</var>∧<var>b</var>) ⊕ (<var>a</var>∨<var>b</var>) = <var>a</var>⊕<var>b</var>. Likewise <code>AND * NOT</code> = <code>NAND</code>, and <code>AND * OR * XOR</code> = id.</p>
+
+          <h4>2.1 Recovering every binary Boolean function</h4>
+          <div class="thm main"><span class="thm-h">Theorem 2 (Completeness for 𝔹 × 𝔹 → 𝔹).</span> The map <var>m</var> ↦ <var>f<sub>m</sub></var> is a bijection between <var>G</var> and the set of all 2<sup>2<sup>2</sup></sup> = 16 Boolean functions <var>f</var> : 𝔹 × 𝔹 → 𝔹. Hence for every binary function <var>f</var> there is exactly one permutation <var>g<sub>f</sub></var> ∈ <var>G</var> such that, for all <var>a</var>, <var>b</var>, <var>c</var>,
+            <span class="display-eq"><var>g<sub>f</sub></var>(<var>a</var>, <var>b</var>, <var>c</var>) = (<var>a</var>, <var>b</var>, <var>c</var> ⊕ <var>f</var>(<var>a</var>, <var>b</var>)),</span>
+            and in particular <var>g<sub>f</sub></var>(<var>a</var>, <var>b</var>, 0) = (<var>a</var>, <var>b</var>, <var>f</var>(<var>a</var>, <var>b</var>)). Its cycle decomposition is ∏<sub><var>f</var>(<var>p</var>)=1</sub> (<var>p</var>0 <var>p</var>1): one transposition for each input on which <var>f</var> is true.</div>
+          <div class="proof"><em>Proof.</em> A function 𝔹 × 𝔹 → 𝔹 is exactly its truth table (<var>f</var>(00), <var>f</var>(01), <var>f</var>(10), <var>f</var>(11)) ∈ 𝔹<sup>4</sup>, and by Proposition 2 this table is the mask of the corresponding element. Theorem 1 says the masks are in bijection with <var>G</var>. The cycle decomposition follows from Definition 3. ∎</div>
+          <p>Theorem 2 is the sense in which permutations <em>compute</em>. The truth table of <var>f</var> is literally the list of transpositions to apply: flip <var>c</var> on each input where <var>f</var> is 1. Because the result is XOR-ed into <var>c</var> rather than written over it, the computation is reversible. Applying <var>g<sub>f</sub></var> a second time uncomputes <var>f</var> and returns <var>c</var> to its original value, which is Bennett's uncomputation [2] in miniature. Table 1 lists all sixteen functions and the permutation that recovers each.</p>
+          <figure class="paper-table">
+            <figcaption><strong>Table 1.</strong> The sixteen binary Boolean functions recovered as permutations of the eight register states. Truth table order is <var>f</var>(00) <var>f</var>(01) <var>f</var>(10) <var>f</var>(11), which is also the mask. Computed live by the engine; every row is verified on all eight states.</figcaption>
+            <div id="paper-functions"></div>
+          </figure>
+          <p class="remark"><em>Remark.</em> The wildcard instructions of §3 are exactly the non-constant functions of a single input. <code>1?!c</code> recovers the projection <var>a</var>, so from <var>c</var> = 0 it is a reversible copy of <var>a</var> (a CNOT). <code>?1!c</code> copies <var>b</var>, <code>0?!c</code> and <code>?0!c</code> copy ¬<var>a</var> and ¬<var>b</var>, and <code>??!c</code> is negation of <var>c</var>, the constant TRUE.</p>
+        </section>
+
+        <section>
+          <h3><span class="secno">3</span> The language</h3>
+          <p>A program is a finite product of instructions, written by juxtaposition or with one of <code>* · × ∘</code>; comments start with <code>#</code> or <code>//</code>. Besides the four elementary instructions, the language has the following constructs.</p>
+          <div class="thm def"><span class="thm-h">Definition 4 (Wildcards).</span> For π ∈ {0,1,?}<sup>2</sup>, where <code>?</code> matches either bit, <code>π!c</code> = ∏<sub><var>p</var> matches π</sub> τ<sub><var>p</var></sub>. The five proper wildcards are <code>0?!c</code> = 1100, <code>1?!c</code> = 0011, <code>?0!c</code> = 1010, <code>?1!c</code> = 0101 and <code>??!c</code> = 1111.</div>
+          <div class="thm def"><span class="thm-h">Definition 5 (Aliases).</span> Aliases are syntactic abbreviations for fixed products (Table 2). They denote group elements and add no expressive power.</div>
+          <figure class="paper-table">
+            <figcaption><strong>Table 2.</strong> Boolean aliases, their definitions and masks. Computed by the parser.</figcaption>
+            <div id="paper-aliases"></div>
+          </figure>
+          <p>The denotation of a program is ⟦<var>i</var><sub>1</sub> ⋯ <var>i<sub>n</sub></var>⟧ = ⟦<var>i</var><sub>1</sub>⟧ ⊕ ⋯ ⊕ ⟦<var>i<sub>n</sub></var>⟧. The interpreter executes instructions from left to right, but by Theorem 1 the order never affects the result.</p>
+        </section>
+
+        <section>
+          <h3><span class="secno">4</span> Forward and backward execution</h3>
+          <p>A configuration is (<var>P</var>, <var>k</var>, <var>s</var>) with program counter 0 ≤ <var>k</var> ≤ |<var>P</var>|. A forward step maps it to (<var>P</var>, <var>k</var>+1, ⟦<var>P<sub>k</sub></var>⟧(<var>s</var>)). A backward step maps it to (<var>P</var>, <var>k</var>−1, ⟦<var>P</var><sub><var>k</var>−1</sub>⟧<sup>−1</sup>(<var>s</var>)).</p>
+          <div class="thm prop"><span class="thm-h">Proposition 3.</span> A backward step undoes the forward step before it, using only the current state: no history is stored. Running the whole program backward from an output <var>t</var> yields the unique input <var>s</var> with ⟦<var>P</var>⟧(<var>s</var>) = <var>t</var>. Neither direction ever changes <var>a</var> or <var>b</var>.</div>
+          <div class="proof"><em>Proof.</em> Each ⟦<var>i</var>⟧ is a bijection with inverse ⟦<var>i</var>⟧<sup>−1</sup> = ⟦<var>i</var>⟧. The last claim follows from Proposition 2. ∎</div>
+        </section>
+
+        <section>
+          <h3><span class="secno">5</span> Canonical normal form</h3>
+          <div class="thm def"><span class="thm-h">Definition 6.</span> The normal form of <var>m</var> ∈ <var>G</var> is the product of the τ<sub><var>p</var></sub> with <var>m<sub>p</sub></var> = 1, in the fixed order 00, 01, 10, 11. The identity's normal form is <code>id</code>.</div>
+          <div class="thm"><span class="thm-h">Theorem 3.</span> Rewriting with τ<sub><var>p</var></sub>τ<sub><var>q</var></sub> → τ<sub><var>q</var></sub>τ<sub><var>p</var></sub> and τ<sub><var>p</var></sub>τ<sub><var>p</var></sub> → id takes every program to its normal form. Every element has exactly one normal form, and two programs denote the same transformation if and only if their normal forms are identical. Among programs over the elementary instructions, the normal form is the shortest.</div>
+          <div class="proof"><em>Proof.</em> Both rules preserve the mask, which by Theorem 1 determines the transformation. Bubble-sorting by commutation brings equal transpositions together, and cancellation then leaves each τ<sub><var>p</var></sub> at most once. Within its mask the result is unique, and distinct masks give distinct normal forms. Any elementary program for <var>m</var> must contain each τ<sub><var>p</var></sub> with <var>m<sub>p</sub></var> = 1 an odd number of times, so it has at least popcount(<var>m</var>) instructions. ∎</div>
+          <pre class="algo"><span class="algo-h">Algorithm 1</span> NORMALIZE(P)
+  acc ← 0000
+  for each instruction i in P:
+      for each elementary transposition τ_p in expand(i):
+          acc ← acc ⊕ bit(p)
+  return acc        ▹ normal form = transpositions of acc, in order</pre>
+          <div class="thm prop"><span class="thm-h">Proposition 4.</span> Algorithm 1 runs in O(<var>N</var>) time and O(1) auxiliary space, where <var>N</var> ≤ 4|<var>P</var>| is the number of elementary transpositions after expansion.</div>
+          <div class="proof"><em>Proof.</em> One constant-time XOR per transposition, with a single four-bit accumulator. Expanding an instruction yields at most 4 transpositions, taken from a constant table. ∎</div>
+          <p>For display, the playground also tracks, for each of the four transpositions, the position of its currently unpaired occurrence. This is still O(1) working state, and it lets the playground report which pairs cancelled.</p>
+        </section>
+
+        <section>
+          <h3><span class="secno">6</span> Optimization</h3>
+          <h4>6.1 Cost models</h4>
+          <p>A cost model is a set <var>I</var> of <em>native</em> instructions with costs <var>c</var> : <var>I</var> → ℝ<sub>≥0</sub>. The elementary instructions are always native, so every element is reachable. A source program is first <em>lowered</em>: each non-native instruction, whether an alias or a wildcard, is replaced by its definition. The cost of a program is the sum of its instruction costs. We consider three objectives: elementary transpositions (<var>I</var> = the four τ<sub><var>p</var></sub>, unit cost); executable instructions (<var>I</var> adds the five wildcards, unit cost); and weighted cost (any <var>I</var>, any nonnegative <var>c</var>). These costs are an abstract model. A lower cost does not imply a faster wall-clock execution on any physical device.</p>
+
+          <h4>6.2 A finite search space</h4>
+          <div class="thm lemma"><span class="thm-h">Lemma 1 (No repetition).</span> For every cost model and every <var>m</var>, some program of minimum cost for <var>m</var> uses each native instruction at most once.</div>
+          <div class="proof"><em>Proof.</em> If <var>i</var> occurs twice, commute the two occurrences together (Theorem 1) and delete them (<var>i</var><sup>2</sup> = id). The transformation is unchanged and the cost does not increase, since <var>c</var>(<var>i</var>) ≥ 0. ∎</div>
+          <p>Lemma 1 bounds the search space by the 2<sup>|<var>I</var>|</sup> subsets of <var>I</var>. The test suite uses this to verify optimality by brute force, independently of the optimizer.</p>
+
+          <h4>6.3 Greedy passes</h4>
+          <p>Passes 1 to 3 are greedy and are there to explain the result. <em>Pass 1</em> cancels repeated transpositions (<code>11!c * 01!c * 11!c ⇒ 01!c</code>). <em>Pass 2</em> merges patterns that combine into a native wildcard (<code>00!c * 10!c ⇒ ?0!c</code>). <em>Pass 3</em> tries every identity <var>m</var> = <var>g</var> ⊕ (<var>m</var> ⊕ <var>g</var>) for each native non-elementary <var>g</var>, merging the remainder. This includes the complement identity <var>m</var> = 1111 ⊕ ¬<var>m</var>, which gives <code>OR</code> = 0111 = 1111 ⊕ 1000 ⇒ <code>??!c * 00!c</code>.</p>
+          <div class="thm prop"><span class="thm-h">Proposition 5.</span> The greedy passes are not optimal under weighted costs.</div>
+          <div class="proof" id="paper-greedy"></div>
+
+          <h4>6.4 Exact optimization in the Cayley graph</h4>
+          <div class="thm def"><span class="thm-h">Definition 7.</span> The Cayley graph Γ(<var>G</var>, <var>I</var>) [6] has vertex set <var>G</var> and an edge {<var>g</var>, <var>g</var> ⊕ ⟦<var>i</var>⟧} of weight <var>c</var>(<var>i</var>) for each <var>g</var> ∈ <var>G</var> and each <var>i</var> ∈ <var>I</var>. Edges are undirected because every ⟦<var>i</var>⟧ is an involution.</div>
+          <div class="thm"><span class="thm-h">Theorem 4.</span> Programs over <var>I</var> correspond exactly to walks in Γ that start at id, and the walk for <var>P</var> ends at ⟦<var>P</var>⟧. Hence the minimum cost of a program for <var>m</var> equals the shortest-path distance <var>d</var>(id, <var>m</var>). Since Γ is vertex-transitive, <var>d</var>(<var>g</var>, <var>h</var>) = <var>d</var>(id, <var>g</var> ⊕ <var>h</var>), so the 16 single-source distances from id answer every optimization query.</div>
+          <div class="proof"><em>Proof.</em> The <var>k</var>-th instruction moves from the prefix product to the prefix product ⊕ ⟦<var>i<sub>k</sub></var>⟧. Translation by any fixed element is a graph automorphism. ∎</div>
+          <p>With unit costs, breadth-first search computes <var>d</var>; with nonnegative costs, Dijkstra's algorithm does [7]. Γ has 16 vertices and at most 8|<var>I</var>| edges, so either search takes constant time for a fixed instruction set. The optimal program for every element is precomputed whenever the cost model changes, and optimizing a program reduces to Algorithm 1 followed by a table lookup.</p>
+          <div class="thm"><span class="thm-h">Theorem 5 (Diameters).</span> (a) With elementary instructions only, <var>d</var>(id, <var>m</var>) = popcount(<var>m</var>). The graph is the 4-cube Q<sub>4</sub>, its diameter is 4, and the distance distribution is 1, 4, 6, 4, 1. (b) With elementary and wildcard instructions at unit cost, the diameter is 2 and the distance distribution is 1, 9, 6.</div>
+          <div class="proof"><em>Proof.</em> (a) follows from Theorem 3. (b) The nine native instructions are nine distinct non-identity masks, so they lie at distance 1. Of the six remaining masks, the four of weight 3 equal 1111 ⊕ <var>e</var> for an elementary <var>e</var>, and 1001 and 0110 are sums of two elementary masks. None of the six is native, so each is at distance exactly 2. ∎</div>
+          <figure class="paper-table">
+            <figcaption><strong>Table 3.</strong> Distance distributions computed by the optimizer's precomputed tables.</figcaption>
+            <div id="paper-distances"></div>
+          </figure>
+          <figure class="paper-table">
+            <figcaption><strong>Table 4.</strong> Optimal programs for all sixteen elements under both unit-cost models (BFS).</figcaption>
+            <div id="paper-optimal"></div>
+          </figure>
+        </section>
+
+        <section>
+          <h3><span class="secno">7</span> Program equivalence</h3>
+          <div class="thm"><span class="thm-h">Theorem 6.</span> ⟦<var>P</var>⟧ = ⟦<var>Q</var>⟧ if and only if NORMALIZE(<var>P</var> · <var>Q</var><sup>−1</sup>) = id, where <var>Q</var><sup>−1</sup> is <var>Q</var> reversed with each instruction inverted. If <var>m</var> = ⟦<var>P</var>⟧ ⊕ ⟦<var>Q</var>⟧ ≠ 0, then for any pattern <var>p</var> with <var>m<sub>p</sub></var> = 1, the state <var>p</var>0 is a counterexample.</div>
+          <div class="proof"><em>Proof.</em> ⟦<var>P</var> · <var>Q</var><sup>−1</sup>⟧ = ⟦<var>P</var>⟧ ⊕ ⟦<var>Q</var>⟧, which is 0 exactly when the masks agree. If <var>m<sub>p</sub></var> = 1, then <var>f</var><sub><var>P</var></sub>(<var>p</var>) ≠ <var>f</var><sub><var>Q</var></sub>(<var>p</var>), so by Proposition 2 the two programs map <var>p</var>0 to different states. ∎</div>
+          <p>The playground also runs both programs on all eight states. Because the domain is finite, this exhaustive check is a complete decision procedure on its own, and it agrees with Theorem 6 on all 16 × 16 pairs of elements.</p>
+        </section>
+
+        <section>
+          <h3><span class="secno">8</span> Complete for 𝔹 × 𝔹 → 𝔹, yet not universal</h3>
+          <p>Theorem 2 shows that the model is complete for binary functions: every <var>f</var> : 𝔹 × 𝔹 → 𝔹 is computed. Its limits come from the same design that makes it so tractable.</p>
+          <div class="thm"><span class="thm-h">Theorem 7.</span> The machine is not computationally universal, not even for reversible functions on three bits.</div>
+          <div class="proof"><em>Proof.</em> Every element of <var>G</var> fixes <var>a</var> and <var>b</var>, so only 16 of the 8! = 40 320 permutations of <var>S</var> can be realized. In particular, no program can swap <var>a</var> and <var>c</var> or negate <var>a</var>. Because <var>c</var> is never an input to any instruction, results cannot be chained, so even with more registers of the same kind, functions of more than the fixed inputs could not be composed. Universality requires gates whose control and target wires can be chosen freely, as with Toffoli or Fredkin gates on arbitrary wires plus ancillae [3, 4]. ∎</div>
+        </section>
+
+        <section>
+          <h3><span class="secno">9</span> Verification</h3>
+          <p>The engine is written as DOM-free JavaScript modules and is tested with <code>node:test</code>. The tests enumerate cases exhaustively instead of sampling. They cover: the group axioms on all 16 elements, including associativity over all 16<sup>3</sup> triples; bijectivity and the invariance of <var>a</var> and <var>b</var>; generation by the four transpositions; all nine wildcard patterns on all eight states; every alias against its Boolean function; normalization of all 341 elementary programs of length at most 4; forward and backward execution for every element and state; preservation of meaning by every optimization pass, on all 7 239 programs of length at most 3 over 19 instructions and six cost models; optimality of every precomputed table against the subset enumeration of Lemma 1; all 256 equivalence pairs, with each counterexample checked; and parser error positions.</p>
+        </section>
+
+        <section>
+          <h3><span class="secno">10</span> Conclusion</h3>
+          <p>Modelling computation as conditional bit flips makes every program a permutation. On a three-bit register, those permutations recover all sixteen binary Boolean functions, each exactly once, each reversibly. Restricting the target to a single bit also turns program analysis into linear algebra over GF(2)<sup>4</sup>. Normal forms are masks, equivalence is mask equality, and optimal synthesis is a shortest-path lookup in a 16-vertex Cayley graph. The same pipeline (normalize, then search the Cayley graph) applies in principle to general reversible circuits, where the group is the full symmetric group and the graph has 2<sup><var>n</var></sup>! vertices. That growth is exactly why exact synthesis there is hard, and why our small machine can be solved exactly.</p>
+        </section>
+
+        <section class="refs">
+          <h3>References</h3>
+          <ol>
+            <li>R. Landauer. Irreversibility and heat generation in the computing process. <em>IBM Journal of Research and Development</em> 5(3):183–191, 1961.</li>
+            <li>C. H. Bennett. Logical reversibility of computation. <em>IBM Journal of Research and Development</em> 17(6):525–532, 1973.</li>
+            <li>T. Toffoli. Reversible computing. In <em>Automata, Languages and Programming (ICALP 1980)</em>, LNCS 85, pp. 632–644. Springer, 1980.</li>
+            <li>E. Fredkin and T. Toffoli. Conservative logic. <em>International Journal of Theoretical Physics</em> 21:219–253, 1982.</li>
+            <li>V. V. Shende, A. K. Prasad, I. L. Markov and J. P. Hayes. Synthesis of reversible logic circuits. <em>IEEE Transactions on Computer-Aided Design of Integrated Circuits and Systems</em> 22(6):710–722, 2003.</li>
+            <li>A. Cayley. Desiderata and suggestions: No. 2. The theory of groups: graphical representation. <em>American Journal of Mathematics</em> 1(2):174–176, 1878.</li>
+            <li>E. W. Dijkstra. A note on two problems in connexion with graphs. <em>Numerische Mathematik</em> 1:269–271, 1959.</li>
+          </ol>
+        </section>
+      </article>
     </section>
 
     <!-- ============ LIBRARY ============ -->

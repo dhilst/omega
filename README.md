@@ -67,6 +67,7 @@ Syntax errors give a line, a column and a reason, for example: `invalid pattern 
 - **Cayley graph.** The 16 elements are laid out as a Petrie projection of the 4-cube, with one edge per native instruction of the selected cost model. You can step through either the optimized shortest path or the walk of your program. Click a vertex to see its optimal program. A table lists the precomputed optima for all 16 elements.
 - **Equivalence.** Two editors. The verdict comes from `normalize(P * Q⁻¹) = id`, cross-checked on all eight states. When the programs differ, you get a concrete counterexample input.
 - **Treatise.** Short explanations with worked examples.
+- **Paper.** A formal write-up, *Computation as Permutation*, with definitions, theorems, proofs, algorithms and references. Its central result (Theorem 2) is that the 16 permutations recover every binary Boolean function 𝔹 × 𝔹 → 𝔹 exactly once, as `c ← c ⊕ f(a,b)`. Its tables, including all 16 functions with their permutations and optimal programs, distance distributions and a live counterexample to greedy optimality, are computed by the engine. *Print / save as PDF* produces a clean black-on-white version.
 - **Library.** Saves programs in `localStorage`. The URL fragment (`#p=…&r=…&eqp=…&eqq=…`) holds the whole session, so any link can be shared, and the fragment is never sent to a server.
 
 ## Normalization
@@ -109,6 +110,7 @@ js/optimizer.js     cost models, passes 1-4, BFS, Dijkstra, Cayley edges (pure)
 js/equivalence.js   P * Q⁻¹ check with exhaustive cross-check            (pure)
 js/visualization.js SVG/HTML figures
 js/storage.js       localStorage library, URL fragments
+js/paper.js         live tables for the Paper tab
 js/ui.js            wiring
 tests/              node:test suites
 ```
@@ -125,6 +127,7 @@ The tests are exhaustive wherever that is practical:
 
 - The group: 16 distinct transformations, bijectivity, closure (16²), associativity (16³), identity, inverses, commutativity and self-inversion.
 - Generation by the four transpositions.
+- The 16 binary Boolean functions: each is recovered by exactly one permutation, on all 8 states, by both its canonical and its shortest program.
 - All nine wildcard patterns on all eight states, and every alias against its Boolean function.
 - Normalization of all 341 elementary programs up to length 4.
 - Forward then backward execution for all 16 elements on all 8 states, plus backward recovery of the preimage of every output.

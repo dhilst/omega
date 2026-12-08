@@ -152,3 +152,27 @@ export function order(m) {
 export function booleanFunction(m) {
   return PATTERNS.map((_, p) => (m & patternBit(p) ? 1 : 0));
 }
+
+/**
+ * The sixteen Boolean functions f : B x B -> B, indexed by their truth table
+ * f(00) f(01) f(10) f(11), which is also the mask of the permutation that
+ * recovers f as c <- c XOR f(a, b).
+ */
+export const BINARY_FUNCTIONS = Object.freeze([
+  { mask: 0b0000, name: 'FALSE', formula: '0', fn: () => 0 },
+  { mask: 0b0001, name: 'AND', formula: 'a ∧ b', fn: (a, b) => a & b },
+  { mask: 0b0010, name: 'a NIMPLIES b', formula: 'a ∧ ¬b', fn: (a, b) => a & (1 - b) },
+  { mask: 0b0011, name: 'projection a', formula: 'a', fn: (a) => a },
+  { mask: 0b0100, name: 'b NIMPLIES a', formula: '¬a ∧ b', fn: (a, b) => (1 - a) & b },
+  { mask: 0b0101, name: 'projection b', formula: 'b', fn: (a, b) => b },
+  { mask: 0b0110, name: 'XOR', formula: 'a ⊕ b', fn: (a, b) => a ^ b },
+  { mask: 0b0111, name: 'OR', formula: 'a ∨ b', fn: (a, b) => a | b },
+  { mask: 0b1000, name: 'NOR', formula: '¬(a ∨ b)', fn: (a, b) => 1 - (a | b) },
+  { mask: 0b1001, name: 'XNOR', formula: 'a ↔ b', fn: (a, b) => 1 - (a ^ b) },
+  { mask: 0b1010, name: 'NOT b', formula: '¬b', fn: (a, b) => 1 - b },
+  { mask: 0b1011, name: 'converse implication', formula: 'b → a', fn: (a, b) => a | (1 - b) },
+  { mask: 0b1100, name: 'NOT a', formula: '¬a', fn: (a) => 1 - a },
+  { mask: 0b1101, name: 'IMPLIES', formula: 'a → b', fn: (a, b) => (1 - a) | b },
+  { mask: 0b1110, name: 'NAND', formula: '¬(a ∧ b)', fn: (a, b) => 1 - (a & b) },
+  { mask: 0b1111, name: 'TRUE', formula: '1', fn: () => 1 },
+]);

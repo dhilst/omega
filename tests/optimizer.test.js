@@ -179,3 +179,20 @@ test('cost models validate weights', () => {
   assert.throws(() => costModel('weighted', { ...defaultWeights(), '??!c': -1 }));
   assert.throws(() => costModel('nope'));
 });
+
+test('paper, Proposition 5: greedy passes can be strictly suboptimal under weighted costs', () => {
+  const model = costModel('weighted', {
+    ...defaultWeights(), '0?!c': 0.5, '1?!c': 0.5, '?0!c': 3, '?1!c': 3,
+  });
+  const r = optimize(parse('01!c * 11!c'), model);
+  assert.equal(r.greedyOptimal, false);
+  assert.deepEqual(r.passes.merging, ['?1!c']);
+  assert.equal(measure(r.passes.rewriting, model).cost, 2.5);
+  assert.equal(r.optimized.metrics.cost, 2);
+});
+
+test('paper, Theorem 5: distance distributions 1,4,6,4,1 and 1,9,6', () => {
+  const dist = (t) => t.reduce((d, e) => { d[e.length] = (d[e.length] ?? 0) + 1; return d; }, []);
+  assert.deepEqual(dist(PRECOMPUTED.transpositions), [1, 4, 6, 4, 1]);
+  assert.deepEqual(dist(PRECOMPUTED.instructions), [1, 9, 6]);
+});

@@ -19,6 +19,7 @@ import {
   loadLibrary, saveToLibrary, deleteFromLibrary, loadSession, saveSession,
   encodeFragment, decodeFragment, shareUrl,
 } from './storage.js';
+import { renderPaper } from './paper.js';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -719,6 +720,7 @@ function init() {
   qEditor.value = extra.get('eqq') ?? session.q ?? '??!c * 00!c';
   mainEditor.value = fromHash.p ?? session.main ?? EXAMPLES[7][1];
   renderAliasTable();
+  renderPaper(document.querySelector('#paper'));
   renderWeights();
   onMainChange();
 
