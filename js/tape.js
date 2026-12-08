@@ -1,0 +1,535 @@
+// The circular tape machine. Pure: no DOM.
+//
+// State: a circular tape t ∈ {0,1}ⁿ and a head position p ∈ ℤₙ (n · 2ⁿ states).
+// Three generators, each a bijection of the states:
+//
+//   MOVE    p ↦ p + 1 (mod n)          MOVEᵏ moves k cells, MOVE⁻ᵏ moves back
+//   FLIP    t[p] ↦ ¬t[p]
+//   TOFF    t[p+2] ↦ t[p+2] ⊕ (t[p] ∧ t[p+1])
+//
+// Language:
+//
+//   program    ::= ( definition | factor )*
+//   definition ::= 'def' NAME '=' factor* <end of line>
+//   factor     ::= atom exponent?
+//   atom       ::= MOVE | FLIP | TOFF | NAME | '(' factor* ')'
+//   exponent   ::= '^' '-'? digits | '^{' '-'? digits '}' | superscript digits (⁻¹ ² …)
+//
+// Products are written by juxtaposition or with * · ×. Comments start with
+// '#' or '//'. Keywords and names are case-insensitive. A negative exponent
+// means the inverse: (P)⁻¹ runs the inverses of P's steps in reverse order.
+
+export const MAX_STEPS = 20000;
+export const MIN_CELLS = 3;
+export const MAX_CELLS = 16;
+
+export class TapeParseError extends Error {
+  constructor(message, line, col, offset, length = 1) {
+    super(`${message} (line ${line}, column ${col})`);
+    this.name = 'TapeParseError';
+    this.reason = message;
+    this.line = line;
+    this.col = col;
+    this.offset = offset;
+    this.length = length;
+  }
+}
+
+const KEYWORDS = new Set(['MOVE', 'FLIP', 'TOFF']);
+const SUPERSCRIPTS = { '⁰': '0', '¹': '1', '²': '2', '³': '3', '⁴': '4', '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9', '⁻': '-' };
+const MUL = new Set(['*', '·', '×', '⋅', '∘']);
+
+// ---------------------------------------------------------------------------
+// Lexer
+// ---------------------------------------------------------------------------
+
+function lex(source) {
+  const tokens = [];
+  let i = 0;
+  let line = 1;
+  let col = 1;
+  const push = (type, value, start, sl, sc) => tokens.push({ type, value, offset: start, length: i - start, line: sl, col: sc });
+  const adv = () => {
+    if (source[i] === '\n') { line++; col = 1; } else col++;
+    i++;
+  };
+  while (i < source.length) {
+    const ch = source[i];
+    const start = i; const sl = line; const sc = col;
+    if (ch === '\n') { adv(); push('nl', '\n', start, sl, sc); continue; }
+    if (ch === ' ' || ch === '\t' || ch === '\r' || MUL.has(ch)) { adv(); continue; }
+    if (ch === '#' || (ch === '/' && source[i + 1] === '/')) {
+      while (i < source.length && source[i] !== '\n') adv();
+      continue;
+    }
+    if (/[A-Za-z_]/.test(ch)) {
+      while (i < source.length && /[A-Za-z0-9_]/.test(source[i])) adv();
+      push('word', source.slice(start, i).toUpperCase(), start, sl, sc);
+      continue;
+    }
+    if (ch === '(' || ch === ')' || ch === '=') { adv(); push(ch, ch, start, sl, sc); continue; }
+    if (ch === '^') {
+      adv();
+      let braced = false;
+      if (source[i] === '{') { braced = true; adv(); }
+      const numStart = i;
+      if (source[i] === '-' || source[i] === '−') adv();
+      while (i < source.length && /[0-9]/.test(source[i])) adv();
+      const text = source.slice(numStart, i).replace('−', '-');
+      if (!/^-?[0-9]+$/.test(text)) {
+        throw new TapeParseError("'^' must be followed by an integer, as in MOVE^2 or MOVE^-1", sl, sc, start, i - start || 1);
+      }
+      if (braced) {
+        if (source[i] !== '}') throw new TapeParseError("missing '}' after the exponent", line, col, i);
+        adv();
+      }
+      push('exp', Number(text), start, sl, sc);
+      continue;
+    }
+    if (SUPERSCRIPTS[ch]) {
+      let text = '';
+      while (i < source.length && SUPERSCRIPTS[source[i]]) { text += SUPERSCRIPTS[source[i]]; adv(); }
+      if (!/^-?[0-9]+$/.test(text)) throw new TapeParseError('a superscript exponent needs digits, as in MOVE⁻¹', sl, sc, start, i - start);
+      push('exp', Number(text), start, sl, sc);
+      continue;
+    }
+    throw new TapeParseError(`unexpected character '${ch}'`, sl, sc, start);
+  }
+  return tokens;
+}
+
+// ---------------------------------------------------------------------------
+// Parser: produces a flat list of primitive steps
+// ---------------------------------------------------------------------------
+
+const inverseStep = (s) => (s.op === 'MOVE' ? { ...s, k: -s.k } : s);
+
+/** The inverse of a list of steps: reversed, each step inverted. */
+export function inverseSteps(steps) {
+  return steps.slice().reverse().map(inverseStep);
+}
+
+function power(steps, k, tok) {
+  if (k === 1) return steps;
+  if (k === 0) return [];
+  const base = k < 0 ? inverseSteps(steps) : steps;
+  const times = Math.abs(k);
+  if (base.length * times > MAX_STEPS) {
+    throw new TapeParseError(`the program expands to more than ${MAX_STEPS} steps`, tok.line, tok.col, tok.offset, tok.length);
+  }
+  const out = [];
+  for (let r = 0; r < times; r++) out.push(...base);
+  return out;
+}
+
+/**
+ * Parse source into { steps, defs }. Each step is
+ *   { op: 'MOVE' | 'FLIP' | 'TOFF', k (MOVE only), offset, length, line, col, via }
+ * where offset/length locate the source text that produced it and `via` names
+ * the definition it came from, if any. Throws TapeParseError.
+ */
+export function parseTape(source) {
+  const tokens = lex(source);
+  const defs = new Map();
+  let pos = 0;
+  const peek = () => tokens[pos];
+  const err = (msg, tok) => {
+    const t = tok ?? tokens[tokens.length - 1] ?? { line: 1, col: 1, offset: 0, length: 1 };
+    return new TapeParseError(msg, t.line, t.col, tok ? t.offset : source.length, tok ? t.length : 1);
+  };
+  const where = (tok) => ({ offset: tok.offset, length: tok.length, line: tok.line, col: tok.col });
+
+  // factors until a stop token type (')' or 'nl' or end)
+  function factors(stopAtNewline, insideParen) {
+    const out = [];
+    for (;;) {
+      const tok = peek();
+      if (!tok) {
+        if (insideParen) throw err("missing ')'", insideParen);
+        return out;
+      }
+      if (tok.type === 'nl') {
+        if (stopAtNewline) return out;
+        pos++;
+        continue;
+      }
+      if (tok.type === ')') {
+        if (!insideParen) throw err("')' without a matching '('", tok);
+        return out;
+      }
+      if (tok.type === 'word' && tok.value === 'DEF') {
+        throw err("'def' must start a line", tok);
+      }
+      const steps = factor();
+      if (out.length + steps.length > MAX_STEPS) throw err(`the program expands to more than ${MAX_STEPS} steps`, tok);
+      out.push(...steps);
+    }
+  }
+
+  function factor() {
+    const tok = peek();
+    let steps;
+    if (tok.type === 'word') {
+      pos++;
+      if (tok.value === 'MOVE') steps = [{ op: 'MOVE', k: 1, ...where(tok), via: null }];
+      else if (tok.value === 'FLIP' || tok.value === 'TOFF') steps = [{ op: tok.value, ...where(tok), via: null }];
+      else if (defs.has(tok.value)) {
+        steps = defs.get(tok.value).map((s) => ({ ...s, ...where(tok), via: s.via ?? tok.value }));
+      } else {
+        throw err(`unknown name '${tok.value}': the instructions are MOVE, FLIP and TOFF, and names come from 'def'`, tok);
+      }
+    } else if (tok.type === '(') {
+      pos++;
+      steps = factors(false, tok);
+      pos++; // ')'
+    } else if (tok.type === 'exp') {
+      throw err('an exponent needs something on its left', tok);
+    } else if (tok.type === '=') {
+      throw err("'=' is only used in 'def NAME = …'", tok);
+    } else {
+      throw err(`unexpected '${tok.value}'`, tok);
+    }
+    const next = peek();
+    if (next && next.type === 'exp') {
+      pos++;
+      if (steps.length === 1 && steps[0].op === 'MOVE' && tok.type === 'word' && tok.value === 'MOVE') {
+        // MOVEᵏ is a single step.
+        steps = [{ ...steps[0], k: next.value, length: next.offset + next.length - tok.offset }];
+      } else {
+        steps = power(steps, next.value, next).map((s) => (tok.type === '(' ? { ...s } : s));
+      }
+      if (peek() && peek().type === 'exp') throw err('two exponents in a row; use parentheses, as in (MOVE^2)^3', peek());
+    }
+    return steps;
+  }
+
+  const program = [];
+  while (pos < tokens.length) {
+    const tok = peek();
+    if (tok.type === 'nl') { pos++; continue; }
+    if (tok.type === 'word' && tok.value === 'DEF') {
+      pos++;
+      const name = peek();
+      if (!name || name.type !== 'word') throw err("expected a name after 'def'", name);
+      if (KEYWORDS.has(name.value) || name.value === 'DEF') throw err(`'${name.value}' is a keyword and cannot be redefined`, name);
+      if (defs.has(name.value)) throw err(`'${name.value}' is already defined`, name);
+      pos++;
+      const eq = peek();
+      if (!eq || eq.type !== '=') throw err(`expected '=' after 'def ${name.value}'`, eq);
+      pos++;
+      defs.set(name.value, factors(true, null));
+      continue;
+    }
+    const steps = factors(true, null);
+    if (program.length + steps.length > MAX_STEPS) throw err(`the program expands to more than ${MAX_STEPS} steps`, tok);
+    program.push(...steps);
+  }
+  return { steps: program, defs: Object.fromEntries(defs) };
+}
+
+export function tryParseTape(source) {
+  try {
+    return { ok: true, ...parseTape(source), error: null };
+  } catch (e) {
+    if (e instanceof TapeParseError) return { ok: false, steps: null, defs: null, error: e };
+    throw e;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Semantics
+// ---------------------------------------------------------------------------
+
+export const mod = (x, n) => ((x % n) + n) % n;
+
+/** Readable name of a step for a tape of n cells. */
+export function stepText(step) {
+  if (step.op !== 'MOVE') return step.op;
+  if (step.k === 1) return 'MOVE';
+  return `MOVE^${step.k}`;
+}
+
+/** Text of a step list. */
+export function stepsText(steps) {
+  return steps.length ? steps.map(stepText).join(' ') : 'id';
+}
+
+/**
+ * Apply one step to an integer-encoded state: bit i of `tape` is cell i.
+ * Returns the new { tape, p }. Every step is a bijection.
+ */
+export function applyStepInt(step, tape, p, n) {
+  switch (step.op) {
+    case 'MOVE': return { tape, p: mod(p + step.k, n) };
+    case 'FLIP': return { tape: tape ^ (1 << p), p };
+    case 'TOFF': {
+      const a = (tape >> p) & 1;
+      const b = (tape >> ((p + 1) % n)) & 1;
+      return { tape: a & b ? tape ^ (1 << ((p + 2) % n)) : tape, p };
+    }
+    default: throw new RangeError(`unknown step ${step.op}`);
+  }
+}
+
+/** Cells touched by a step at head position p: what it reads and what it writes. */
+export function stepCells(step, p, n) {
+  if (step.op === 'FLIP') return { reads: [], writes: [p] };
+  if (step.op === 'TOFF') return { reads: [p, (p + 1) % n], writes: [(p + 2) % n] };
+  return { reads: [], writes: [] };
+}
+
+export const tapeToInt = (cells) => cells.reduce((t, bit, i) => t | (bit << i), 0);
+export const intToTape = (t, n) => Array.from({ length: n }, (_, i) => (t >> i) & 1);
+
+/** Run steps from a state. */
+export function runTape(steps, n, cells, p = 0) {
+  let s = { tape: tapeToInt(cells), p: mod(p, n) };
+  for (const step of steps) s = applyStepInt(step, s.tape, s.p, n);
+  return { cells: intToTape(s.tape, n), p: s.p };
+}
+
+/**
+ * A stepping interpreter. Backward steps apply the inverse step on the current
+ * state, so no history is stored: reversibility does the work.
+ */
+export class TapeMachine {
+  constructor(steps, n, cells = new Array(n).fill(0), p = 0) {
+    this.steps = steps;
+    this.n = n;
+    this.reset(cells, p);
+  }
+
+  reset(cells = this.initial, p = this.initialP ?? 0) {
+    this.initial = cells.slice(0, this.n);
+    while (this.initial.length < this.n) this.initial.push(0);
+    this.initialP = mod(p, this.n);
+    this.tape = tapeToInt(this.initial);
+    this.p = this.initialP;
+    this.pc = 0;
+    this.trace = [];
+  }
+
+  get cells() { return intToTape(this.tape, this.n); }
+  get done() { return this.pc >= this.steps.length; }
+  get current() { return this.steps[this.pc] ?? null; }
+
+  #apply(step, index, direction) {
+    const before = { cells: this.cells, p: this.p };
+    const s = applyStepInt(direction === 'forward' ? step : inverseStep(step), this.tape, this.p, this.n);
+    const changed = s.tape !== this.tape;
+    this.tape = s.tape;
+    this.p = s.p;
+    const entry = { index, direction, step, before, after: { cells: this.cells, p: this.p }, changed };
+    this.trace.push(entry);
+    return entry;
+  }
+
+  stepForward() {
+    if (this.done) return null;
+    const e = this.#apply(this.steps[this.pc], this.pc, 'forward');
+    this.pc++;
+    return e;
+  }
+
+  stepBackward() {
+    if (this.pc === 0) return null;
+    this.pc--;
+    return this.#apply(this.steps[this.pc], this.pc, 'backward');
+  }
+
+  runForward() { while (this.stepForward()); }
+  runBackward() { while (this.stepBackward()); }
+}
+
+// ---------------------------------------------------------------------------
+// Analysis
+// ---------------------------------------------------------------------------
+
+/**
+ * Lamplighter normal form of a TOFF-free program: every such program equals
+ * "flip the cells at these offsets from the start, then end k cells away".
+ * Returns null if the program contains TOFF.
+ */
+export function lamplighterNormalForm(steps, n) {
+  if (steps.some((s) => s.op === 'TOFF')) return null;
+  let d = 0;
+  let mask = 0;
+  for (const s of steps) {
+    if (s.op === 'MOVE') d = mod(d + s.k, n);
+    else mask ^= 1 << d;
+  }
+  const offsets = [];
+  for (let i = 0; i < n; i++) if (mask & (1 << i)) offsets.push(i);
+  const short = (k) => { const r = mod(k, n); return r > n / 2 ? r - n : r; };
+  const out = [];
+  let at = 0;
+  for (const o of offsets) {
+    const k = short(o - at);
+    if (k) out.push({ op: 'MOVE', k });
+    out.push({ op: 'FLIP' });
+    at = o;
+  }
+  const last = short(d - at);
+  if (last) out.push({ op: 'MOVE', k: last });
+  return { offsets, shift: d, steps: out, text: stepsText(out) };
+}
+
+const gcd = (a, b) => (b === 0n ? a : gcd(b, a % b));
+
+/**
+ * The program as a permutation of all n · 2ⁿ states: identity test, order,
+ * cycle count, fixed points and sign. Returns null when it would be too costly.
+ */
+export function permutationStats(steps, n, budget = 4e6) {
+  const size = n * 2 ** n;
+  if (size * Math.max(1, steps.length) > budget) return null;
+  const image = new Int32Array(size);
+  for (let p = 0; p < n; p++) {
+    for (let t = 0; t < 2 ** n; t++) {
+      let s = { tape: t, p };
+      for (const step of steps) s = applyStepInt(step, s.tape, s.p, n);
+      image[p * 2 ** n + t] = s.p * 2 ** n + s.tape;
+    }
+  }
+  const seen = new Uint8Array(size);
+  let cycles = 0;
+  let fixed = 0;
+  let order = 1n;
+  let transpositions = 0;
+  for (let x = 0; x < size; x++) {
+    if (seen[x]) continue;
+    let len = 0;
+    for (let y = x; !seen[y]; y = image[y]) { seen[y] = 1; len++; }
+    cycles++;
+    if (len === 1) fixed++;
+    transpositions += len - 1;
+    const L = BigInt(len);
+    order = (order / gcd(order, L)) * L;
+  }
+  return { states: size, identity: fixed === size, order, cycles, fixed, even: transpositions % 2 === 0 };
+}
+
+/**
+ * Truth table: for every assignment of the input cells (head at 0, every other
+ * cell 0), run the program and read the output cells. A row is clean when every
+ * cell that is not an output is back to its initial value and the head is back at 0.
+ */
+export function truthTable(steps, n, inputs, outputs) {
+  const rows = [];
+  for (let v = 0; v < 2 ** inputs.length; v++) {
+    const cells = new Array(n).fill(0);
+    const ins = inputs.map((_, i) => (v >> (inputs.length - 1 - i)) & 1);
+    inputs.forEach((c, i) => { cells[c] = ins[i]; });
+    const out = runTape(steps, n, cells, 0);
+    const clean = out.p === 0 && out.cells.every((bit, c) => outputs.includes(c) || bit === cells[c]);
+    rows.push({ inputs: ins, before: cells, after: out.cells, outputs: outputs.map((c) => out.cells[c]), head: out.p, clean });
+  }
+  return rows;
+}
+
+/** Parse a list of cell indices such as "0 1, 3". */
+export function parseCells(text, n) {
+  const parts = text.split(/[\s,]+/).filter(Boolean);
+  const cells = [];
+  for (const part of parts) {
+    if (!/^[0-9]+$/.test(part)) return { ok: false, error: `'${part}' is not a cell number` };
+    const c = Number(part);
+    if (c >= n) return { ok: false, error: `cell ${c} is off a ${n}-cell tape` };
+    if (cells.includes(c)) return { ok: false, error: `cell ${c} is listed twice` };
+    cells.push(c);
+  }
+  return { ok: true, cells };
+}
+
+// ---------------------------------------------------------------------------
+// Example programs
+// ---------------------------------------------------------------------------
+
+export const TAPE_EXAMPLES = [
+  {
+    name: 'NOT (in place)',
+    n: 4, inputs: [0], outputs: [0],
+    source: `# NOT is a bijection, so it may overwrite its input.
+FLIP              # cell 0 ← ¬cell 0`,
+  },
+  {
+    name: 'AND (Toffoli)',
+    n: 4, inputs: [0, 1], outputs: [2],
+    source: `# cells: 0 = x, 1 = y, 2 = o (starts at 0)
+TOFF              # o ← o ⊕ (x ∧ y)`,
+  },
+  {
+    name: 'OR (De Morgan)',
+    n: 4, inputs: [0, 1], outputs: [2],
+    source: `# x ∨ y = ¬(¬x ∧ ¬y). Cells: 0 = x, 1 = y, 2 = o.
+def NEG = FLIP MOVE FLIP MOVE^-1    # x ← ¬x, y ← ¬y
+NEG                 # negate the inputs
+TOFF                # o ← ¬x ∧ ¬y
+NEG                 # uncompute: restore x and y
+MOVE^2 FLIP MOVE^-2 # o ← ¬o = x ∨ y`,
+  },
+  {
+    name: 'CNOT (copy)',
+    n: 4, inputs: [0, 1], outputs: [2],
+    source: `# t[p+2] ⊕= t[p+1], whatever t[p] holds:
+# (¬x ∧ y) ⊕ (x ∧ y) = y. From o = 0 this copies y into o.
+FLIP TOFF         # o ⊕= ¬x ∧ y
+FLIP TOFF         # o ⊕= x ∧ y`,
+  },
+  {
+    name: 'XOR',
+    n: 4, inputs: [0, 1], outputs: [2],
+    source: `# o ← x ⊕ y as two copies into the same cell.
+def CX  = FLIP TOFF FLIP TOFF                            # t[p+2] ⊕= t[p+1]
+def CX2 = MOVE FLIP MOVE^-1 TOFF MOVE FLIP MOVE^-1 TOFF  # t[p+2] ⊕= t[p]
+CX                # o ⊕= y
+CX2               # o ⊕= x`,
+  },
+  {
+    name: 'Half adder',
+    n: 4, inputs: [0, 1], outputs: [1, 2],
+    source: `# carry into cell 2, sum into cell 1 (in place: y ← x ⊕ y).
+def CX = FLIP TOFF FLIP TOFF     # t[p+2] ⊕= t[p+1]
+TOFF              # cell 2 ← x ∧ y  (carry)
+MOVE^-1           # head on cell 3: around the circle, cell −1
+CX                # cell 1 ⊕= cell 0  (sum)
+MOVE              # head back on cell 0`,
+  },
+  {
+    name: 'SWAP on 3 cells',
+    n: 3, inputs: [0, 1], outputs: [0, 1],
+    source: `# Three CNOTs swap cells 0 and 1. On a 3-cell circle,
+# cell 1 + 2 = cell 0, so a copy can also flow "leftward".
+def CX  = FLIP TOFF FLIP TOFF                            # t[p+2] ⊕= t[p+1]
+def CX2 = MOVE FLIP MOVE^-1 TOFF MOVE FLIP MOVE^-1 TOFF  # t[p+2] ⊕= t[p]
+MOVE^-1 CX MOVE   # cell 1 ⊕= cell 0
+MOVE CX2 MOVE^-1  # cell 0 ⊕= cell 1
+MOVE^-1 CX MOVE   # cell 1 ⊕= cell 0`,
+  },
+  {
+    name: 'AND of three (ancilla)',
+    n: 6, inputs: [0, 1, 3], outputs: [4],
+    source: `# cells: 0 = x, 1 = y, 2 = w (scratch), 3 = z, 4 = o
+TOFF              # w ← x ∧ y
+MOVE^2 TOFF       # o ← w ∧ z = x ∧ y ∧ z
+MOVE^-2 TOFF      # uncompute w: the scratch cell is clean again`,
+  },
+  {
+    name: 'Lamplighter word',
+    n: 6, inputs: [], outputs: [0, 1, 2, 3, 4, 5],
+    source: `# Without TOFF the program never reads the tape. Any such
+# word reduces to "flip these cells, then stop k cells away".
+# FLIP and MOVE do not commute: compare FLIP MOVE with MOVE FLIP.
+MOVE FLIP MOVE^2 FLIP MOVE^-1 FLIP
+MOVE^-2 FLIP MOVE^3 FLIP MOVE^-4`,
+  },
+  {
+    name: 'Powers and inverses',
+    n: 5, inputs: [], outputs: [0, 1, 2, 3, 4],
+    source: `# On a 5-cell circle MOVE⁵ = id and MOVE⁻¹ = MOVE⁴.
+MOVE^5            # a full lap: the head comes back
+(MOVE FLIP)^3     # light cells 1, 2 and 3
+MOVE^4 MOVE       # MOVE⁴ = MOVE⁻¹, so this goes back one, then forward one
+(MOVE FLIP)^-3    # the inverse: reversed order, inverted steps`,
+  },
+];

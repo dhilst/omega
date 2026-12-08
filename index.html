@@ -26,6 +26,7 @@
     <button role="tab" data-tab="optimize">Optimizer</button>
     <button role="tab" data-tab="cayley">Cayley Graph</button>
     <button role="tab" data-tab="equiv">Equivalence</button>
+    <button role="tab" data-tab="tape">Tape Machine</button>
     <button role="tab" data-tab="library">Library</button>
   </nav>
 
@@ -419,6 +420,83 @@ comments     # to end of line     // to end of line</pre>
       </div>
     </section>
 
+    <!-- ============ TAPE MACHINE ============ -->
+    <section class="panel" id="tab-tape" role="tabpanel" data-panel="tape" hidden>
+      <div class="grid two">
+        <div class="folio">
+          <h2>Tape Program</h2>
+          <p class="hint">A circular tape of <var>n</var> bits and a head. Three instructions: <code>MOVE</code> (one cell forward; <code>MOVE^k</code> moves <var>k</var> cells, <code>MOVE^-k</code> moves back), <code>FLIP</code> (negate the cell under the head) and <code>TOFF</code> (flip cell <var>p</var>+2 when cells <var>p</var> and <var>p</var>+1 are both 1). Each is a permutation of the <var>n</var> · 2<sup><var>n</var></sup> states.</p>
+          <div class="toolbar">
+            <label>Example
+              <select id="tape-examples"></select>
+            </label>
+            <label>Cells <var>n</var>
+              <input type="number" id="tape-n" min="3" max="16" value="4">
+            </label>
+          </div>
+          <textarea id="tape-src" class="tape-src" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" aria-label="Tape program source"></textarea>
+          <div class="status" id="tape-status" aria-live="polite"></div>
+
+          <div class="controls">
+            <button id="tape-reset" title="Back to the initial tape, head on cell 0">⟲ Reset</button>
+            <button id="tape-run-back" title="Run backward to the start">⏮ Run back</button>
+            <button id="tape-play-back" title="Animate backward execution">◁ Play back</button>
+            <button id="tape-step-back" title="Step backward (←)">◀ Step back</button>
+            <button id="tape-step" title="Step forward (→)">Step ▶</button>
+            <button id="tape-play" title="Animate forward execution">▷ Play</button>
+            <button id="tape-run" title="Run forward to the end">Run ⏭</button>
+          </div>
+          <div class="toolbar">
+            <label class="slider-label">Delay per instruction
+              <input type="number" id="tape-delay" min="0.05" max="10" step="0.05" value="1"> s
+            </label>
+          </div>
+          <div class="machine-status">
+            <div><span class="label">pc</span> <output id="tape-pc">0</output> / <output id="tape-len">0</output></div>
+            <div><span class="label">head</span> <output id="tape-head" class="mono">0</output></div>
+            <div><span class="label">tape</span> <output id="tape-bits" class="mono">0000</output></div>
+            <div><span class="label">next</span> <output id="tape-next" class="mono">—</output></div>
+          </div>
+          <div class="listing" id="tape-listing" aria-label="Instruction listing"></div>
+        </div>
+
+        <div class="folio">
+          <h2>The Circular Tape</h2>
+          <p class="hint">Click a cell to edit the initial tape (this resets the run). The head starts on cell 0. For the next instruction, gold cells are read and the crimson cell is written.</p>
+          <div id="tape-ring" class="figure tape-figure"></div>
+          <h3>Execution trace</h3>
+          <ol class="trace tape-trace" id="tape-trace"></ol>
+        </div>
+      </div>
+
+      <div class="grid two">
+        <div class="folio">
+          <h2>Truth Table</h2>
+          <p class="hint">Each row sets the input cells, clears every other cell, puts the head on cell 0 and runs the whole program. A row is <em>clean</em> when every non-output cell is back to its start and the head is back on cell 0, which means no garbage was left behind.</p>
+          <div class="toolbar">
+            <label>Input cells <input type="text" id="tape-inputs" value="0 1"></label>
+            <label>Output cells <input type="text" id="tape-outputs" value="2"></label>
+          </div>
+          <div id="tape-truth"></div>
+        </div>
+        <div class="folio">
+          <h2>The Program as a Permutation</h2>
+          <dl class="facts" id="tape-facts"></dl>
+        </div>
+      </div>
+
+      <article class="folio paper tape-notes">
+        <h3>Notes on the tape machine</h3>
+        <p>The three-bit machine reads two fixed inputs and writes one fixed target, so its sixteen programs form an Abelian group and every program halts after its last instruction. This machine moves the same idea onto a tape. A head walks around a circular tape of <var>n</var> cells, and the controls and target of the Toffoli gate are wherever the head is.</p>
+        <div class="thm def"><span class="thm-h">States and generators.</span> A state is a tape <var>t</var> ∈ {0,1}<sup><var>n</var></sup> and a head position <var>p</var> ∈ ℤ<sub><var>n</var></sub>, so there are <var>n</var> · 2<sup><var>n</var></sup> states. <code>MOVE</code> sends <var>p</var> to <var>p</var> + 1 mod <var>n</var>. <code>FLIP</code> sends <var>t</var>[<var>p</var>] to ¬<var>t</var>[<var>p</var>]. <code>TOFF</code> sends <var>t</var>[<var>p</var>+2] to <var>t</var>[<var>p</var>+2] ⊕ (<var>t</var>[<var>p</var>] ∧ <var>t</var>[<var>p</var>+1]). Each is a bijection, so every program is a permutation, and running backward is applying the inverse steps in reverse order.</div>
+        <p><strong>Why the tape is circular.</strong> On a finite tape with walls, a head that stops at the last cell sends two positions to the same place, and the step cannot be undone. Wrapping around is the only way to move by one cell and stay a bijection. It also makes <code>MOVE</code> generate the cyclic group ℤ<sub><var>n</var></sub>: <code>MOVE^n</code> = id and <code>MOVE^-k</code> = <code>MOVE^(n−k)</code>, so moving left needs no instruction of its own.</p>
+        <div class="thm prop"><span class="thm-h">The lamplighter group.</span> <code>MOVE</code> and <code>FLIP</code> generate ℤ<sub>2</sub> ≀ ℤ<sub><var>n</var></sub> = (ℤ<sub>2</sub>)<sup><var>n</var></sup> ⋊ ℤ<sub><var>n</var></sub>, of order <var>n</var> · 2<sup><var>n</var></sup>. The group is not Abelian (<code>FLIP MOVE</code> ≠ <code>MOVE FLIP</code>). Every program without <code>TOFF</code> reduces to a normal form: flip a fixed set of cells, then stop <var>k</var> cells away. The analysis panel computes this form.</div>
+        <div class="thm"><span class="thm-h">A minimal instruction set.</span> <code>MOVE</code>, <code>FLIP</code> and <code>TOFF</code> suffice for every reversible Boolean circuit, given scratch cells that start at 0. <code>FLIP TOFF FLIP TOFF</code> is a CNOT from cell <var>p</var>+1 to cell <var>p</var>+2, because (¬<var>x</var> ∧ <var>y</var>) ⊕ (<var>x</var> ∧ <var>y</var>) = <var>y</var>. Chaining CNOTs through intermediate cells reaches any cell further along, and on a circle “further along” includes the cell just behind. Three CNOTs make a SWAP, swaps bring any three cells under the head, and Toffoli with NOT on arbitrary cells is universal. Each instruction is necessary. Without <code>FLIP</code> an all-zero tape stays all zero. Without <code>MOVE</code> only three cells can change. Without <code>TOFF</code> nothing reads the tape.</div>
+        <p><strong>Logic.</strong> NOT is <code>FLIP</code>, in place, because it is already a bijection. AND is <code>TOFF</code> into a cell that starts at 0. AND and OR erase information, so they need a separate output cell. OR is De Morgan's law: negate both inputs, apply <code>TOFF</code>, negate the output, and negate the inputs again so they are restored. That last step is Bennett's uncomputation: scratch work is undone, and only the answer remains.</p>
+        <p><strong>What this is not.</strong> A program is still a fixed, finite word in the group, so it always halts after its last instruction. A Turing machine also needs a control state and the iteration of a single data-dependent step until it halts. Reversible Turing machines do exist, and they are universal. On a finite circular tape every orbit is a cycle, so halting is decidable. Undecidability needs an unbounded tape, where the group becomes the infinite lamplighter group ℤ<sub>2</sub> ≀ ℤ.</p>
+      </article>
+    </section>
+
     <!-- ============ LIBRARY ============ -->
     <section class="panel" id="tab-library" role="tabpanel" data-panel="library" hidden>
       <div class="grid two">
@@ -451,5 +529,6 @@ comments     # to end of line     // to end of line</pre>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script type="module" src="./js/ui.js"></script>
+  <script type="module" src="./js/tapeui.js"></script>
 </body>
 </html>

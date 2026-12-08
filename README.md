@@ -69,6 +69,7 @@ Syntax errors give a line, a column and a reason, for example: `invalid pattern 
 - **Cayley graph.** The 16 elements are laid out as a Petrie projection of the 4-cube, with one edge per native instruction of the selected cost model. You can step through either the optimized shortest path or the walk of your program. Click a vertex to see its optimal program. A table lists the precomputed optima for all 16 elements.
 - **Equivalence.** Two editors. The verdict comes from `normalize(P * Q⁻¹) = id`, cross-checked on all eight states. When the programs differ, you get a concrete counterexample input.
 - **Paper** (the first tab). A formal write-up, *Computation as Permutation*, with definitions, theorems, proofs, algorithms and references. Its central result (Theorem 2) is that the 16 permutations recover every binary Boolean function 𝔹 × 𝔹 → 𝔹 exactly once, as `c ← c ⊕ f(a,b)`. Its tables, including all 16 functions with their permutations and optimal programs, distance distributions and a live counterexample to greedy optimality, are computed by the engine. Appendix A has worked examples and Appendix B is the language reference. *Print / save as PDF* produces a clean black-on-white version.
+- **Tape Machine.** A second machine: a circular tape of n bits and a head, with three instructions (`MOVE`, with powers such as `MOVE^2` and `MOVE^-1`; `FLIP`; `TOFF`). There are ten example programs (NOT, AND, OR, CNOT, XOR, a half adder, SWAP, a three-input AND with a scratch cell, a lamplighter word, powers and inverses). The page shows an animated tape, Play and Play back with a configurable delay per instruction, Step and Step back, a truth table with a garbage check, the lamplighter normal form, and the program's order and cycles as a permutation.
 - **Library.** Saves programs in `localStorage`. The URL fragment (`#p=…&r=…&eqp=…&eqq=…`) holds the whole session, so any link can be shared, and the fragment is never sent to a server.
 
 ## Normalization
@@ -112,7 +113,9 @@ js/equivalence.js   P * Q⁻¹ check with exhaustive cross-check            (pur
 js/visualization.js SVG/HTML figures
 js/storage.js       localStorage library, URL fragments
 js/paper.js         live tables for the Paper tab
+js/tape.js          circular tape machine: language, stepping, analysis (pure)
 js/ui.js            wiring
+js/tapeui.js        wiring for the Tape Machine tab
 tests/              node:test suites
 ```
 
@@ -136,6 +139,7 @@ The tests are exhaustive wherever that is practical:
 - Semantic preservation of every pass, on every program of length ≤ 3 over all 21 instructions (9 723 programs × 6 cost models).
 - Equivalence of all 16 × 16 pairs, with each counterexample checked.
 - Parser error positions and messages.
+- Tape machine: every generator is a bijection for n = 3…7, MOVEⁿ = id, ⟨MOVE, FLIP⟩ has order n · 2ⁿ, forward then backward restores every state, the lamplighter normal form agrees with execution for every TOFF-free word up to length 5, each instruction is necessary, and all ten examples compute what they claim without leaving garbage.
 
 ## Local development
 

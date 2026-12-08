@@ -487,3 +487,45 @@ figure.paper-table figcaption { font-size: 0.9rem; color: var(--ink-2); margin-b
 .paper-tab.readings td:last-child { white-space: normal; min-width: 12rem; }
 figure.paper-table, .paper .inline-tab { max-width: 100%; }
 .paper .inline-tab { display: block; overflow-x: auto; }
+
+/* ---------- tape machine ---------- */
+#tab-tape .grid + .grid, #tab-tape .tape-notes { margin-top: 1.2rem; }
+.tape-src {
+  width: 100%; height: 15rem; resize: vertical; background: #0e0c0d; color: var(--ink);
+  border: 1px solid var(--rule); padding: 0.6rem 0.8rem; line-height: 1.6; tab-size: 2;
+}
+.tape-src:focus { outline: none; border-color: var(--crimson-deep); box-shadow: 0 0 0 1px var(--crimson-deep); }
+.tape-src::selection { background: rgba(200, 32, 63, 0.45); color: #fff; }
+.tape-figure { max-width: 30rem; margin: 0 auto; }
+.tape-svg .tape-track { fill: none; stroke: var(--rule); stroke-width: 2; stroke-dasharray: 2 6; }
+.tape-svg .tape-cell { cursor: pointer; }
+.tape-svg .tape-cell circle { fill: #0e0c0d; stroke: var(--rule); stroke-width: 2; transition: fill 0.25s, stroke 0.25s; }
+.tape-svg .tape-cell .bit { fill: var(--muted); font-family: var(--mono); font-size: 18px; pointer-events: none; }
+.tape-svg .tape-cell .idx { fill: var(--muted); font-family: var(--mono); font-size: 11px; pointer-events: none; }
+.tape-svg .tape-cell.one circle { fill: var(--crimson-deep); stroke: var(--crimson); }
+.tape-svg .tape-cell.one .bit { fill: #fff; font-weight: 600; }
+.tape-svg .tape-cell.under-head .idx { fill: var(--gold); font-weight: 600; }
+.tape-svg .tape-cell.read circle { stroke: var(--gold); stroke-width: 3.5; }
+.tape-svg .tape-cell.write circle { stroke: var(--crimson-glow); stroke-width: 3.5; stroke-dasharray: 5 3; }
+.tape-svg .tape-cell.changed circle { animation: tape-pulse 0.6s ease-out; }
+.tape-svg .tape-cell:hover circle, .tape-svg .tape-cell:focus-visible circle { stroke: var(--ink-2); }
+.tape-svg .tape-cell:focus { outline: none; }
+@keyframes tape-pulse {
+  0% { filter: drop-shadow(0 0 0 rgba(255, 77, 106, 0)); }
+  40% { filter: drop-shadow(0 0 10px rgba(255, 77, 106, 0.95)); }
+  100% { filter: drop-shadow(0 0 0 rgba(255, 77, 106, 0)); }
+}
+.tape-svg .tape-head { transform-box: view-box; transform-origin: 210px 210px; }
+.tape-svg .tape-head line { stroke: var(--gold); stroke-width: 2.5; }
+.tape-svg .tape-head path, .tape-svg .tape-head circle { fill: var(--gold); }
+.tape-svg .tape-center { fill: var(--ink); font-family: var(--mono); font-size: 15px; }
+.tape-svg .tape-center-sub { fill: var(--muted); font-family: var(--serif); font-style: italic; font-size: 13px; }
+.listing .ins.op-toff { color: var(--gold); }
+.listing .ins.op-flip { color: var(--crimson-glow); }
+.listing button.ins { font: inherit; font-family: var(--mono); font-size: 0.8rem; cursor: pointer; }
+.tape-trace li { grid-template-columns: 1.4rem minmax(6rem, 1fr) minmax(9rem, auto) minmax(6rem, auto); }
+.tape-notes { max-width: none; }
+@media (prefers-reduced-motion: reduce) {
+  .tape-svg .tape-head { transition: none !important; }
+  .tape-svg .tape-cell.changed circle { animation: none; }
+}

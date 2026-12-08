@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { encodeFragment, decodeFragment } from '../js/storage.js';
 
-const ENGINE = ['algebra', 'parser', 'interpreter', 'normalizer', 'optimizer', 'equivalence'];
+const ENGINE = ['algebra', 'parser', 'interpreter', 'normalizer', 'optimizer', 'equivalence', 'tape'];
 
 test('engine modules do not touch the DOM or browser globals', () => {
   for (const name of ENGINE) {
