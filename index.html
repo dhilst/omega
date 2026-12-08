@@ -96,16 +96,18 @@
             </tbody>
           </table>
           <p>Starting from <var>c</var> = 0 it leaves <var>c</var> = <var>a</var>, so it is a reversible copy of <var>a</var>. A wildcard adds no new transformation, because it is only a product of elementary ones. What it adds is a <em>cheaper instruction</em>, and that is what the optimizer exploits (§6).</p>
-          <p><strong>Example: IMPLIES.</strong> The implication <var>a</var> → <var>b</var> is false only on input 10, so its truth table and mask are 1101. Its alias is defined elementwise as <code>00!c * 01!c * 11!c</code>, which is three instructions. With wildcards there are three readings of two instructions each, and all three are the same group element:</p>
+          <p><strong>Example: IMPLIES.</strong> The implication <var>a</var> → <var>b</var> is false only on input 10, so its truth table and mask are 1101. Its alias is defined elementwise as <code>00!c * 01!c * 11!c</code>, which is three instructions. With wildcards there are three readings of two instructions each, and all of them are the same group element:</p>
           <table class="mapping paper-tab inline-tab readings">
             <thead><tr><th>program for IMPLIES</th><th>masks</th><th>reading</th></tr></thead>
             <tbody>
               <tr><td class="mono">00!c * 01!c * 11!c</td><td class="mono">1000 ⊕ 0100 ⊕ 0001 = 1101</td><td>flip on 00, 01 and 11 (the alias)</td></tr>
               <tr><td class="mono">??!c * 10!c</td><td class="mono">1111 ⊕ 0010 = 1101</td><td>flip always, unflip on 10, where a → b is false</td></tr>
               <tr><td class="mono">0?!c * 11!c</td><td class="mono">1100 ⊕ 0001 = 1101</td><td>flip when a = 0, and also on 11</td></tr>
+              <tr><td class="mono">NOTA * AND</td><td class="mono">1100 ⊕ 0001 = 1101</td><td>the same element, in aliases: ¬a ⊕ (a ∧ b)</td></tr>
               <tr><td class="mono">00!c * ?1!c</td><td class="mono">1000 ⊕ 0101 = 1101</td><td>flip when b = 1, and also on 00</td></tr>
             </tbody>
           </table>
+          <p>The row <code>NOTA * AND</code> shows Proposition 2 at work: the product adds the two functions, giving ¬<var>a</var> ⊕ (<var>a</var> ∧ <var>b</var>). The two terms are never true together (one needs <var>a</var> = 0, the other <var>a</var> = 1), so here XOR coincides with OR: ¬<var>a</var> ⊕ (<var>a</var> ∧ <var>b</var>) = ¬<var>a</var> ∨ (<var>a</var> ∧ <var>b</var>) = ¬<var>a</var> ∨ <var>b</var> = <var>a</var> → <var>b</var>. In general, a product of instructions computes the OR of their functions exactly when their masks share no 1 bit.</p>
           <p>The first wildcard reading is the complement identity of §6.3: an implication is “always true, except on 10”. By Theorem 5 no single instruction has mask 1101, so two is optimal. The optimizer returns the last reading because breadth-first search breaks the tie by instruction order (Table 4).</p>
           <div class="thm def"><span class="thm-h">Definition 5 (Aliases).</span> Aliases are syntactic abbreviations for fixed products (Table 2). They denote group elements and add no expressive power.</div>
           <p>Note the difference between the negations. <code>NOT</code> = <code>??!c</code> flips <var>c</var> unconditionally, so it negates <var>c</var> itself (<var>c</var> ← ¬<var>c</var>) and is the same element as <code>TRUE</code>. <code>NOTA</code> = <code>0?!c</code> and <code>NOTB</code> = <code>?0!c</code> instead compute the negation of an input into <var>c</var>: from <var>c</var> = 0 they leave <var>c</var> = ¬<var>a</var> or <var>c</var> = ¬<var>b</var>. The inputs themselves never change.</p>

@@ -200,9 +200,16 @@ test('paper, Theorem 5: distance distributions 1,4,6,4,1 and 1,9,6', () => {
 test('paper, §3.1: IMPLIES and its three two-instruction wildcard readings', () => {
   const m = normalizeMask(parse('IMPLIES'));
   assert.equal(maskToString(m), '1101');
-  for (const src of ['00!c * 01!c * 11!c', '??!c * 10!c', '0?!c * 11!c', '00!c * ?1!c']) {
+  for (const src of ['00!c * 01!c * 11!c', '??!c * 10!c', '0?!c * 11!c', '00!c * ?1!c', 'NOTA * AND']) {
     assert.ok(checkEquivalence(parse('IMPLIES'), parse(src)).equivalent, src);
   }
   assert.equal(PRECOMPUTED.instructions[m].length, 2);
   assert.equal(normalizeMask(parse('1?!c')), 0b0011);
+});
+
+test('paper, §3.1: a product computes the OR of its functions exactly when the masks are disjoint', () => {
+  for (const x of ELEMENTS) for (const y of ELEMENTS) {
+    const orMask = x | y; // truth table of f_x OR f_y
+    assert.equal((x ^ y) === orMask, (x & y) === 0);
+  }
 });
