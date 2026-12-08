@@ -394,14 +394,9 @@ ul.identities .rule { color: var(--gold); font-style: italic; }
 .verdict.no { color: var(--crimson-glow); border-color: var(--crimson); background: rgba(200, 32, 63, 0.1); }
 .counterexample { border-left: 3px solid var(--crimson); padding-left: 0.7rem; }
 
-/* ---------- treatise ---------- */
-.prose { max-width: 52rem; margin: 0 auto; }
-.prose h3 { font-size: 1.35rem; margin-top: 1.6rem; }
-.prose p { text-align: justify; hyphens: auto; }
-.prose > h3 + p::first-letter { font-family: var(--serif-display); font-size: 2.6em; float: left; line-height: 0.85; margin: 0.06em 0.08em 0 0; color: var(--crimson); }
-.prose var { font-family: var(--serif-head); font-style: italic; color: var(--gold); font-size: 1.08em; }
+/* ---------- shared prose ---------- */
+.paper var { font-family: var(--serif-head); font-style: italic; color: var(--gold); font-size: 1.08em; }
 pre.display { background: #0e0c0d; border: 1px solid var(--rule); border-left: 3px solid var(--crimson-deep); padding: 0.7rem 1rem; overflow-x: auto; color: var(--ink); line-height: 1.5; }
-.aliases-table { max-width: 32rem; margin-top: 0.8rem; }
 
 /* ---------- library ---------- */
 .lib-list { list-style: none; padding: 0; margin: 0; }

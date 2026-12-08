@@ -684,14 +684,6 @@ function selectTab(name) {
   sessionStorage.setItem('rbm.tab', name);
 }
 
-function renderAliasTable() {
-  $('#alias-table').replaceChildren(...Object.entries(ALIAS_DEFINITIONS).map(([n, def]) => h('tr', {}, [
-    h('td', { class: 'mono', text: n }),
-    h('td', { class: 'mono', text: def.length ? def.join(' * ') : 'id' }),
-    h('td', { class: 'mono', text: maskToString(ALIAS_MASKS[n]) }),
-  ])));
-}
-
 function init() {
   mainEditor = new CodeEditor($('#editor-main'), { onChange: onMainChange, label: 'Program source' });
   pEditor = new CodeEditor($('#editor-p'), { onChange: () => { renderEquivalence(); persist(); }, label: 'Program P' });
@@ -719,14 +711,13 @@ function init() {
   pEditor.value = extra.get('eqp') ?? session.p ?? 'OR';
   qEditor.value = extra.get('eqq') ?? session.q ?? '??!c * 00!c';
   mainEditor.value = fromHash.p ?? session.main ?? EXAMPLES[7][1];
-  renderAliasTable();
   renderPaper(document.querySelector('#paper'));
   renderWeights();
   onMainChange();
 
   // Tabs.
   for (const b of document.querySelectorAll('[role="tab"]')) b.addEventListener('click', () => selectTab(b.dataset.tab));
-  selectTab(sessionStorage.getItem('rbm.tab') ?? 'lab');
+  selectTab(sessionStorage.getItem('rbm.tab') ?? 'paper');
 
   // Registers.
   for (const r of ['a', 'b', 'c']) document.querySelector(`.reg[data-reg="${r}"] .bit`).addEventListener('click', () => setRegister(r));
