@@ -40,6 +40,15 @@ jobs:
         run: |
           mkdir -p _site
           cp -r index.html css js .nojekyll _site/
+      - name: Version asset URLs (cache busting)
+        # Pages lets browsers cache files for 10 minutes. Stamping every
+        # stylesheet, script and module import with the commit means a new
+        # index.html never runs against stale modules from an older deploy.
+        run: |
+          V="${GITHUB_SHA::8}"
+          sed -i -E "s#(\./(css|js)/[a-z]+\.(css|js))\"#\1?v=$V\"#g" _site/index.html
+          sed -i -E "s#(from '\./[a-z]+\.js)'#\1?v=$V'#g" _site/js/*.js
+          grep -c "?v=$V" _site/index.html _site/js/*.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
