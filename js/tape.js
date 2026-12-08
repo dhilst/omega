@@ -17,22 +17,12 @@
 // stepped backward without history, and a run that never halts must come back
 // to its starting configuration: it is a cycle.
 //
-// Two irreversible instructions are also available:
-//
-//   SET     t[p] ↦ 1
-//   CLEAR   t[p] ↦ 0
-//
-// They are not bijections: they erase the old bit. A program that uses them is
-// not a permutation. The stepping machine keeps every erased bit on a history
-// stack so that it can still step backward (Landauer's price, made visible),
-// and a run that never halts may fall into a cycle that avoids its start.
-//
 // Language:
 //
 //   program    ::= ( definition | factor )*
 //   definition ::= 'def' NAME '=' factor* <end of line>
 //   factor     ::= atom exponent?
-//   atom       ::= MOVE | FLIP | TOFF | HALT | SET | CLEAR | NAME | '(' factor* ')'
+//   atom       ::= MOVE | FLIP | TOFF | HALT | NAME | '(' factor* ')'
 //   exponent   ::= '^' '-'? digits | '^{' '-'? digits '}' | superscript digits (⁻¹ ² …)
 //
 // Products are written by juxtaposition or with * · ×. Comments start with
@@ -57,8 +47,7 @@ export class TapeParseError extends Error {
   }
 }
 
-const KEYWORDS = new Set(['MOVE', 'FLIP', 'TOFF', 'HALT', 'SET', 'CLEAR']);
-const ERASING = new Set(['SET', 'CLEAR']);
+const KEYWORDS = new Set(['MOVE', 'FLIP', 'TOFF', 'HALT']);
 const SUPERSCRIPTS = { '⁰': '0', '¹': '1', '²': '2', '³': '3', '⁴': '4', '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9', '⁻': '-' };
 const MUL = new Set(['*', '·', '×', '⋅', '∘']);
 
@@ -127,7 +116,7 @@ function lex(source) {
 
 const inverseStep = (s) => (s.op === 'MOVE' ? { ...s, k: -s.k } : s);
 
-/** The inverse of a list of steps: reversed, each step inverted. Only meaningful for reversible steps. */
+/** The inverse of a list of steps: reversed, each step inverted. */
 export function inverseSteps(steps) {
   return steps.slice().reverse().map(inverseStep);
 }
@@ -199,7 +188,7 @@ export function parseTape(source) {
       else if (defs.has(tok.value)) {
         steps = defs.get(tok.value).map((s) => ({ ...s, ...where(tok), via: s.via ?? tok.value }));
       } else {
-        throw err(`unknown name '${tok.value}': the instructions are MOVE, FLIP, TOFF, HALT, SET and CLEAR, and names come from 'def'`, tok);
+        throw err(`unknown name '${tok.value}': the instructions are MOVE, FLIP, TOFF and HALT, and names come from 'def'`, tok);
       }
     } else if (tok.type === '(') {
       pos++;
@@ -286,8 +275,6 @@ export function applyStepInt(step, tape, p, n) {
     case 'MOVE': return { tape, p: mod(p + step.k, n) };
     case 'FLIP': return { tape: tape ^ (1 << p), p };
     case 'HALT': return { tape, p }; // reads only; the machine decides whether to stop
-    case 'SET': return { tape: tape | (1 << p), p };
-    case 'CLEAR': return { tape: tape & ~(1 << p), p };
     case 'TOFF': {
       const a = (tape >> p) & 1;
       const b = (tape >> ((p + 1) % n)) & 1;
@@ -302,7 +289,6 @@ export function stepCells(step, p, n) {
   if (step.op === 'FLIP') return { reads: [], writes: [p] };
   if (step.op === 'TOFF') return { reads: [p, (p + 1) % n], writes: [(p + 2) % n] };
   if (step.op === 'HALT') return { reads: [p], writes: [] };
-  if (ERASING.has(step.op)) return { reads: [], writes: [p] };
   return { reads: [], writes: [] };
 }
 
@@ -310,8 +296,6 @@ export const tapeToInt = (cells) => cells.reduce((t, bit, i) => t | (bit << i), 
 export const intToTape = (t, n) => Array.from({ length: n }, (_, i) => (t >> i) & 1);
 
 export const hasHalt = (steps) => steps.some((s) => s.op === 'HALT');
-/** A program is reversible exactly when it uses no SET or CLEAR. */
-export const isReversible = (steps) => !steps.some((s) => ERASING.has(s.op));
 
 /** Run one pass of the steps from a state, treating HALT as a no-op. */
 export function runTape(steps, n, cells, p = 0) {
@@ -324,8 +308,7 @@ export function runTape(steps, n, cells, p = 0) {
  * Run a program with its control flow: once if it has no HALT, otherwise in a
  * loop until a HALT finds t[p] = 1. Returns
  *   { cells, p, status: 'finished' | 'halted' | 'cycle' | 'limit', steps, pc }
- * 'cycle' means the run repeated a configuration, so it never halts. For a
- * reversible program the repeated configuration is always the start.
+ * 'cycle' means the run came back to its starting configuration, so it never halts.
  */
 export function execute(steps, n, cells, p = 0, limit = RUN_LIMIT) {
   const start = { tape: tapeToInt(cells), p: mod(p, n) };
@@ -335,9 +318,6 @@ export function execute(steps, n, cells, p = 0, limit = RUN_LIMIT) {
   }
   let { tape, p: q } = start;
   let pc = 0;
-  const reversible = isReversible(steps);
-  const key = () => (pc * n + q) * 2 ** n + tape;
-  const seen = reversible ? null : new Set([key()]);
   for (let t = 1; t <= limit; t++) {
     const step = steps[pc];
     if (step.op === 'HALT' && ((tape >> q) & 1)) {
@@ -345,10 +325,9 @@ export function execute(steps, n, cells, p = 0, limit = RUN_LIMIT) {
     }
     ({ tape, p: q } = applyStepInt(step, tape, q, n));
     pc = (pc + 1) % steps.length;
-    if (reversible ? pc === 0 && tape === start.tape && q === start.p : seen.has(key())) {
+    if (pc === 0 && tape === start.tape && q === start.p) {
       return { cells: intToTape(tape, n), p: q, status: 'cycle', steps: t, pc };
     }
-    seen?.add(key());
   }
   return { cells: intToTape(tape, n), p: q, status: 'limit', steps: limit, pc };
 }
@@ -365,7 +344,6 @@ export class TapeMachine {
     this.steps = steps;
     this.n = n;
     this.loops = hasHalt(steps);
-    this.reversible = isReversible(steps);
     this.reset(cells, p);
   }
 
@@ -379,12 +357,7 @@ export class TapeMachine {
     this.time = 0;
     this.halted = false;
     this.trace = [];
-    this.erased = []; // bits overwritten by SET and CLEAR, newest last
-    this.cycle = null; // { from, at }: configuration at time `at` repeats the one at `from`
-    this.seen = this.reversible ? null : new Map([[this.#key(), 0]]);
   }
-
-  #key() { return (this.pc * this.n + this.p) * 2 ** this.n + this.tape; }
 
   get cells() { return intToTape(this.tape, this.n); }
   get finished() { return !this.loops && this.pc >= this.steps.length; }
@@ -395,8 +368,6 @@ export class TapeMachine {
     return this.loops && this.time > 0 && !this.halted && this.pc === 0
       && this.p === this.initialP && this.tape === tapeToInt(this.initial);
   }
-  /** The run has repeated a configuration, so it will never halt. */
-  get repeating() { return this.reversible ? this.atStart : this.cycle !== null; }
   /** Completed passes through a looping program. */
   get passes() { return this.loops ? Math.floor((this.time - (this.halted ? 1 : 0)) / this.steps.length) : 0; }
 
@@ -416,7 +387,6 @@ export class TapeMachine {
       this.time++;
       return this.#log({ index, direction: 'forward', step, before, after: before, changed: false, halted: true });
     }
-    if (ERASING.has(step.op)) this.erased.push((this.tape >> this.p) & 1);
     const s = applyStepInt(step, this.tape, this.p, this.n);
     const changed = s.tape !== this.tape;
     this.tape = s.tape;
@@ -424,10 +394,6 @@ export class TapeMachine {
     this.time++;
     this.pc++;
     if (this.loops && this.pc === this.steps.length) this.pc = 0;
-    if (this.seen && this.loops) {
-      const k = this.#key();
-      if (this.seen.has(k)) { if (!this.cycle) this.cycle = { from: this.seen.get(k), at: this.time }; } else this.seen.set(k, this.time);
-    }
     return this.#log({ index, direction: 'forward', step, before, after: { cells: this.cells, p: this.p }, changed, halted: false });
   }
 
@@ -439,17 +405,9 @@ export class TapeMachine {
       this.time--;
       return this.#log({ index: this.pc, direction: 'backward', step: this.steps[this.pc], before, after: before, changed: false, halted: true });
     }
-    if (this.seen && this.seen.get(this.#key()) === this.time) this.seen.delete(this.#key());
-    if (this.cycle && this.cycle.at >= this.time) this.cycle = null;
     this.pc = this.pc === 0 ? this.steps.length - 1 : this.pc - 1;
     const step = this.steps[this.pc];
-    let s;
-    if (ERASING.has(step.op)) {
-      const old = this.erased.pop();
-      s = { tape: old ? this.tape | (1 << this.p) : this.tape & ~(1 << this.p), p: this.p };
-    } else {
-      s = applyStepInt(inverseStep(step), this.tape, this.p, this.n);
-    }
+    const s = applyStepInt(inverseStep(step), this.tape, this.p, this.n);
     const changed = s.tape !== this.tape;
     this.tape = s.tape;
     this.p = s.p;
@@ -462,7 +420,7 @@ export class TapeMachine {
     let k = 0;
     while (k < limit && this.stepForward()) {
       k++;
-      if (this.repeating) break;
+      if (this.atStart) break;
     }
     return k;
   }
@@ -480,7 +438,7 @@ export class TapeMachine {
  * Returns null if the program contains TOFF.
  */
 export function lamplighterNormalForm(steps, n) {
-  if (steps.some((s) => s.op === 'TOFF' || ERASING.has(s.op))) return null;
+  if (steps.some((s) => s.op === 'TOFF')) return null;
   let d = 0;
   let mask = 0;
   for (const s of steps) {
@@ -510,7 +468,6 @@ const gcd = (a, b) => (b === 0n ? a : gcd(b, a % b));
  * cycle count, fixed points and sign. Returns null when it would be too costly.
  */
 export function permutationStats(steps, n, budget = 4e6) {
-  if (!isReversible(steps)) return null;
   const size = n * 2 ** n;
   if (size * Math.max(1, steps.length) > budget) return null;
   const image = new Int32Array(size);
@@ -693,14 +650,5 @@ HALT`,
 # it is a cycle, and the machine never halts.
 MOVE
 HALT`,
-  },
-  {
-    name: 'Erase the ring (SET/CLEAR)',
-    n: 4, inputs: [0, 1, 2, 3], outputs: [0, 1, 2, 3], initial: [1, 0, 1, 1],
-    source: `# CLEAR overwrites a bit: every input ends as 0000, so the
-# program is not a permutation and the input cannot be read back
-# from the output. Step back still works because the machine
-# keeps each erased bit on a history stack.
-(CLEAR MOVE)^4`,
   },
 ];
