@@ -17,8 +17,8 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Exhaustive test suite
@@ -35,11 +35,11 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Assemble site
         run: |
           mkdir -p _site
-          cp -r index.html css js .nojekyll _site/
+          cp -r index.html css js _site/
       - name: Version asset URLs (cache busting)
         # Pages lets browsers cache files for 10 minutes. Stamping every
         # stylesheet, script and module import with the commit means a new
@@ -49,9 +49,9 @@ jobs:
           sed -i -E "s#(\./(css|js)/[a-z]+\.(css|js))\"#\1?v=$V\"#g" _site/index.html
           sed -i -E "s#(from '\./[a-z]+\.js)'#\1?v=$V'#g" _site/js/*.js
           grep -c "?v=$V" _site/index.html _site/js/*.js
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
